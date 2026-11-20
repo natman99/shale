@@ -227,8 +227,7 @@ mod tests {
         assert!(!base.join("recent.toml").exists(), "reading does not write");
 
         back.save_to(&base.join("recent.toml")).unwrap();
-        let both =
-            RecentVaults::read_store(&base.join("recent.toml"), &base.join("recent.json"));
+        let both = RecentVaults::read_store(&base.join("recent.toml"), &base.join("recent.json"));
         assert_eq!(both, r, "and from here the new name wins");
     }
 
@@ -249,9 +248,7 @@ mod tests {
         let old = base.join("old.json");
         fs::write(
             &old,
-            format!(
-                "last = '\\\\?\\{text}'\nrecent = ['\\\\?\\{text}']\n"
-            ),
+            format!("last = '\\\\?\\{text}'\nrecent = ['\\\\?\\{text}']\n"),
         )
         .unwrap();
         let healed = RecentVaults::load_from(&old);

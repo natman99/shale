@@ -124,7 +124,10 @@ fn opening_a_vault_records_it_for_the_next_start(cx: &mut TestAppContext) {
     let clean = |p: &std::path::Path| shale_core::recent::displayable(p);
     assert_eq!(
         recent.recent,
-        vec![clean(&b.canonicalize().unwrap()), clean(&a.canonicalize().unwrap())],
+        vec![
+            clean(&b.canonicalize().unwrap()),
+            clean(&a.canonicalize().unwrap())
+        ],
         "most recent first, spelled the way a person would write it"
     );
     assert_eq!(

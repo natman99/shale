@@ -245,7 +245,9 @@ impl Config {
     ///
     /// Moved rather than also read, because there is one config location now: a
     /// second place to read from is a second place to wonder about later.
-    pub fn load_or_create(vault_root: &Path) -> anyhow::Result<(Config, ConfigSource, Vec<String>)> {
+    pub fn load_or_create(
+        vault_root: &Path,
+    ) -> anyhow::Result<(Config, ConfigSource, Vec<String>)> {
         let path = Self::path(vault_root);
         let shale_dir = Self::shale_dir(vault_root);
         let source = if path.is_file() {
@@ -287,7 +289,9 @@ impl Config {
         let mut table = match text.parse::<toml::Table>() {
             Ok(table) => table,
             Err(err) => {
-                warnings.push(format!("the config file is not valid TOML ({err}); starting with defaults"));
+                warnings.push(format!(
+                    "the config file is not valid TOML ({err}); starting with defaults"
+                ));
                 return (Config::default(), warnings);
             }
         };
@@ -314,8 +318,11 @@ impl Config {
             else {
                 continue;
             };
-            let unknown_fields: Vec<String> =
-                fields.keys().filter(|key| !known.contains_key(*key)).cloned().collect();
+            let unknown_fields: Vec<String> = fields
+                .keys()
+                .filter(|key| !known.contains_key(*key))
+                .cloned()
+                .collect();
             for field in unknown_fields {
                 fields.remove(&field);
                 warnings.push(format!("ignored unknown field {field} in [{section}]"));
