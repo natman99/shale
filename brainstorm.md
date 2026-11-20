@@ -703,7 +703,16 @@ mobile, ~~Canvas~~ **reopened 2026-11-03 — see the Canvas section below and
 - Naming: `YYYY-MM-DD-HHMM-<original-or-hash>.ext` (sortable, collision-free).
 - Graph already models attachment nodes; this feeds them.
 
-### Trash ✅ (user: "very important"; ruled vault-local, not OS trash; roadmap **P4.10**)
+### Trash ✅ (user: "very important"; ruled vault-local, not OS trash; roadmap **P4.10** — **shipped 2026-11-19, reshaped by the design pass**)
+- **What shipped differs from the shape below, on the user's ruling** (`trash-plan.md`):
+  the trash **mirrors the vault-relative path under a per-deletion stamp directory**
+  (`.shale/trash/<epoch>/Deep/Note.md`) instead of flattening the path into the filename,
+  and there is **no DB sidecar** — the path is the record, so there is nothing to keep
+  honest. Retention is **keep until emptied**: no auto-purge, no 30-day clock, no size cap.
+  Provenance ("what did the agent delete") is not stored; if that query is ever wanted it
+  needs the sidecar back. The surface is the sidebar's trash view plus `:trash restore`.
+  One premise below was simply wrong: delete never rewrote links, so restoring does not
+  "clear a ghost" — the ghost was the only state, and it clears itself when the file returns.
 - Deletes (file tree, `:Gdelete`, `:Gmove` leftovers) move the file into
   **`.shale/trash/`**, preserving the vault-relative path in the filename
   (`projects--idea.md` style) plus a sidecar entry in the DB: original path,
