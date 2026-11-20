@@ -24,6 +24,14 @@ fn setup(cx: &mut TestAppContext, store: &std::path::Path) {
     });
 }
 
+/// The spelling the vault memory keeps a path in. Windows `canonicalize` hands back a
+/// verbatim path (`\\?\C:\…`), and the store keeps the honest one, so an expectation
+/// built from `canonicalize` has to be cleaned the way the app cleans it — a test that
+/// skips this is right on unix and wrong on Windows, which is exactly where it fails.
+fn remembered(path: &std::path::Path) -> PathBuf {
+    shale_core::recent::displayable(&path.canonicalize().unwrap())
+}
+
 /// Remember `vaults` in the store the screen will read.
 fn remember(store: &std::path::Path, vaults: &[std::path::PathBuf]) {
     let mut recent = RecentVaults::default();
@@ -55,7 +63,7 @@ fn with_nothing_named_the_remembered_vault_opens() {
     recent.touch(&a);
     assert_eq!(
         vault_open::startup_plan(None, &recent),
-        vault_open::Startup::Vault(a.canonicalize().unwrap())
+        vault_open::Startup::Vault(remembered(&a))
     );
 }
 
@@ -120,8 +128,8 @@ fn the_screen_lists_the_remembered_vaults_then_the_folder(cx: &mut TestAppContex
     assert_eq!(
         targets,
         vec![
-            VaultTarget::Recent(beta.canonicalize().unwrap()),
-            VaultTarget::Recent(alpha.canonicalize().unwrap()),
+            VaultTarget::Recent(remembered(&beta)),
+            VaultTarget::Recent(remembered(&alpha)),
             VaultTarget::OpenFolder,
             VaultTarget::NewVault,
         ],
@@ -148,7 +156,7 @@ fn typing_narrows_the_screen_to_the_vault_being_named(cx: &mut TestAppContext) {
         .unwrap();
     assert_eq!(
         targets,
-        vec![VaultTarget::Recent(alpha.canonicalize().unwrap())],
+        vec![VaultTarget::Recent(remembered(&alpha))],
         "the folder's name is what the row is searched by"
     );
 }
