@@ -6,3 +6,5 @@
 # 2026-11-08: the workspace normalized to rustfmt defaults (48 files, no
 # behavior change — build, clippy and 1258 tests verified before and after).
 6295c6493e79d56a58a17c014af63d56cde31bc0
+# 2026-11-19: rustfmt over the incoming config/recent commits (wrapping only, no behavior change).
+8c3e3e16ed23d725488504373f807bb9633aa6a5
