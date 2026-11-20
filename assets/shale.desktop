@@ -6,6 +6,6 @@ Comment=Write in a vault of linked markdown notes
 Exec=shale
 Icon=shale
 Terminal=false
-Categories=TextEditor;WordProcessor;
+Categories=Utility;TextEditor;
 Keywords=markdown;notes;wiki;vault;
 StartupWMClass=shale

@@ -137,6 +137,18 @@ mod tests {
             "the entry has to carry the window's class"
         );
         assert!(text.contains("Icon=shale"), "and point at the mark");
+        // A launcher files an entry by its *main* category (Utility, Office, …);
+        // `TextEditor` and `WordProcessor` are additional ones, so an entry without a
+        // main category lands in the menu's catch-all section — which is what
+        // `desktop-file-validate` says in a hint nobody reads.
+        let categories = text
+            .lines()
+            .find(|line| line.starts_with("Categories="))
+            .unwrap();
+        assert!(
+            categories.contains("Utility;"),
+            "the entry needs a main category to be filed in a menu: {categories}"
+        );
         assert!(
             text.contains("Exec=shale"),
             "and run the binary this crate builds"
