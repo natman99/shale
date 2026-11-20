@@ -27,6 +27,10 @@ as you would type it.
 | `graph.lens` | Choose a lens for the graph | — | `:lens [name]`, `:lens save [name]` | `[name]` |
 | `note.move` | Move the selected note to another folder | `ctrl-shift-m, m in the tree` | `:move [folder]` | `[folder]` |
 | `note.delete` | Delete the selected note | `ctrl-shift-d, shift-d in the tree` | — | — |
+| `trash.show` | Show the vault's trash | — | `:trash` | — |
+| `trash.restore` | Restore a note from the trash | `enter in the trash view` | `:trash restore [name]` | `[name]` |
+| `trash.purge` | Purge a note from the trash | `shift-d in the trash view` | `:trash purge [name]` | `[name]` |
+| `trash.empty` | Empty the trash | — | `:trash empty` | — |
 | `note.open` | Open a note | `space f, g f` | `:e`, `:edit`, `:open` | — |
 | `jump.back` | Jump back to the previous note | `ctrl-o` | — | — |
 | `jump.forward` | Jump forward to the next note | `ctrl-i` | — | — |

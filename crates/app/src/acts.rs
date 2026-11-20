@@ -171,6 +171,17 @@ actions!(
         // different questions.
         MoveNote,
         DeleteNote,
+        // The vault's trash (roadmap P4.10). `:trash` and its palette row put the
+        // strip on the trash view; the restore and purge rows open the picker that
+        // names which note; `:trash empty` asks for the word `yes` and takes the lot.
+        TrashShow,
+        TrashRestore,
+        TrashPurge,
+        TrashEmpty,
+        // `shift-d` inside the trash view: purge the row under the selection. The
+        // tree's key for the same job, in the one view where it can only mean
+        // "gone for good", because the note is already out of the vault.
+        SidebarPurge,
         FocusTree,
         FocusEditor,
         TreeUp,

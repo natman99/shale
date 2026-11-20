@@ -2,7 +2,9 @@
 
 `space b` (or `:sidebar`) puts the sidebar on the **right** of the window, opposite the file
 tree. It answers questions about one thing: the note the window is looking at. The tree
-says where the notes are; the sidebar says what is inside this one.
+says where the notes are; the sidebar says what is inside this one. One view is the
+exception — the trash is about the vault, not the note — and it is the exception you
+reach for right after a note disappeared.
 
 It is chrome, not a pane. It has its own keyboard, its own visibility, and its own place
 in the `ctrl-w` path — the same arrangement the file tree has, and for the same reason:
@@ -11,7 +13,7 @@ the note is what the tree and the sidebar give room to, and neither is something
 ## One view at a time
 
 The sidebar shows **one** view, named in its header along with a count. `[` and `]` step
-through the five; `:sidebar <name>` jumps to one directly.
+through the six; `:sidebar <name>` jumps to one directly.
 
 | view | header | `:sidebar` word | built |
 | --- | --- | --- | --- |
@@ -20,10 +22,30 @@ through the five; `:sidebar <name>` jumps to one directly.
 | Outgoing links | Links from here | `links` | yes |
 | Tags | Tags | `tags` | yes |
 | Properties | Properties | `props` | yes |
+| Trash | Trash | `trash` | yes |
 
 A view that is planned but not built is still selectable: the header names it and the
 body says it is not built yet, rather than the key doing nothing or an empty box reading
 as "this note has no tags".
+
+## The trash
+
+The trash view is the one that is not about the note on screen: it lists what the
+vault's `.shale/trash/` is holding, newest deletion first, each row naming the path
+the note came from and the moment it went in — the only thing that tells two
+deletions of the same path apart. It answers with the index off, because the trash
+is a folder rather than a question about links, and it answers with no note open,
+which is when you want it: you have just deleted the note you were looking at.
+
+`enter` on a row moves that note back to where it came from. It refuses if the way
+home has been taken since, and says so rather than overwriting what is there now.
+`shift-d` purges the row — the unlink, asked for with the word `yes` — which is the
+tree's key for the same job, and can only mean that here: a note in the trash is
+already out of the vault.
+
+`:trash` opens this view; `:trash restore <name>` and `:trash purge <name>` reach
+the same two verbs through the picker, and `:trash empty` takes the folder whole.
+See [notes.md](notes.md) for where a deleted note goes and what a restore promises.
 
 ## The outline
 

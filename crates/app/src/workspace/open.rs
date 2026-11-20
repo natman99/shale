@@ -46,6 +46,13 @@ pub(crate) enum PickerTarget {
         from: std::path::PathBuf,
         to: Option<std::path::PathBuf>,
     },
+    /// A note in the vault's trash to move back to where it came from (`:trash
+    /// restore`, the strip's trash view; roadmap P4.10). The path is the note's
+    /// place **in the trash** — the origin is what the row shows, and the vault's
+    /// restore is the one that knows where the note belongs.
+    Restore(std::path::PathBuf),
+    /// A note in the trash to unlink for good, after the word `yes`.
+    Purge(std::path::PathBuf),
     /// A lens for the graph to wear (`:lens`, the lens picker; P4.16 M3). The name is the
     /// lens file's stem, and `none` is a name that means no lens (EDGE-L9).
     Lens(String),
@@ -450,6 +457,11 @@ impl Workspace {
             }
             PickerTarget::RunQuery(path) => self.run_query(&path, window, cx),
             PickerTarget::MoveTo { from, to } => self.move_chosen(&from, to.as_deref(), cx),
+            // A trash row's two verbs. Restoring is a move back into the vault and
+            // needs no confirmation; purging is the unlink, so it asks for the word
+            // `yes` before it happens.
+            PickerTarget::Restore(at) => self.restore_trashed(&at, cx),
+            PickerTarget::Purge(at) => self.confirm_purge(&at, window, cx),
             PickerTarget::Lens(name) => self.graph_lens_chosen(&name, cx),
             PickerTarget::SaveQuery(search) => self.ask_save_query(&search, window, cx),
             PickerTarget::RenameKey(key) => {

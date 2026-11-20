@@ -34,6 +34,7 @@ mod tabs;
 #[cfg(test)]
 mod testhooks;
 mod themes;
+mod trash;
 mod tree;
 pub(crate) mod vaults;
 mod views;

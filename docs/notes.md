@@ -15,8 +15,24 @@ so you cannot delete the vault's machinery by accident.
 link that resolves to nothing creates the note and follows it; the start block in
 a blank tab offers `new note` as a row.
 
-**Deleting** (`shift-d` in the tree, `ctrl-shift-d`) removes the file. It is
-permanent; there is no trash. A folder can only be deleted when it is empty. **Renaming** (`r` in the tree, `ctrl-shift-r`) rewrites the wiki-links that
+**Deleting** (`shift-d` in the tree, `ctrl-shift-d`) moves the file to the vault's
+trash, at `.shale/trash/`, under the path it had, after asking for the word `yes`.
+Nothing else changes: the links that pointed at the note were never rewritten, so
+they read as broken while it is away and resolve again the moment it is back. A
+folder can only be deleted when it is empty, and an empty folder is unlinked rather
+than trashed — there is nothing in it to protect.
+
+**Getting a note back** is `:trash`, which puts the sidebar on its trash view: one
+row per deleted note, saying where it came from and when it went in, and `enter`
+puts it back. `:trash restore <name>` names it through the picker instead, and what
+you type there narrows the list rather than having to match it. A restore refuses,
+and changes nothing, if something else has taken the original path since — the note
+stays in the trash, and the status line says which is which.
+
+**Purging** is the unlink: `shift-d` in the trash view, `:trash purge <name>` for
+one note, `:trash empty` for the whole folder. Each asks for `yes`, because this is
+the point after which there is no way back. **Renaming** (`r` in the tree,
+`ctrl-shift-r`) rewrites the wiki-links that
 pointed at the old name, in every other note and in the open one when it has no
 unsaved edits.
 

@@ -1033,6 +1033,11 @@ fn render_target(target: &PickerTarget) -> String {
                 .unwrap_or_else(|| "top level".into())
         ),
         PickerTarget::Lens(name) => format!("lens {name}"),
+        // A trash row: the verb and the note's place *in the trash*, which is the
+        // handle both act on. The origin is what the row's label shows; the test
+        // hook prints the handle, because that is what would be acted on.
+        PickerTarget::Restore(at) => format!("restore {}", rel_text(at)),
+        PickerTarget::Purge(at) => format!("purge {}", rel_text(at)),
         PickerTarget::SaveQuery(search) => format!("save {search}"),
         PickerTarget::Notice(reason) => reason.to_string(),
     }

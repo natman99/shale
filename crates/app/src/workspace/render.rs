@@ -875,6 +875,14 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::rename_note))
             .on_action(cx.listener(Self::move_note))
             .on_action(cx.listener(Self::delete_note))
+            // The trash's four doors (roadmap P4.10), on the same chain: the strip's
+            // trash view is where a reader usually is when they reach for them, but
+            // the palette and the command line reach them from anywhere.
+            .on_action(cx.listener(Self::show_trash))
+            .on_action(cx.listener(Self::trash_restore_action))
+            .on_action(cx.listener(Self::trash_purge_action))
+            .on_action(cx.listener(Self::trash_empty))
+            .on_action(cx.listener(Self::purge_selected_trash))
             // The graph wearing a saved query (P4.16). On the window's chain: the
             // lens is the graph's, and the row can be reached from any focus.
             .on_action(cx.listener(Self::graph_lens_action))

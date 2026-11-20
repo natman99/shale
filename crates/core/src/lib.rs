@@ -29,6 +29,7 @@ pub mod session;
 pub mod table;
 pub mod theme;
 pub mod transclude;
+pub mod trash;
 pub mod vault;
 pub mod vim;
 pub mod watch;

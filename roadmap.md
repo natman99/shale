@@ -88,8 +88,8 @@ refused line now says so **under the line it was typed in** (danger colour, plus
 in a row of its own) rather than on the status bar a panel away, and a bare word that lands on
 a tag or a hole **brings the notes it is about** — one hop — so `monster` lights the tag and
 the notes wearing it instead of one dot with nothing to explain it. What P4.16 unblocks is the GM screen (P7.4) and
-canvas-as-saved-selection (P6.10). Two items the user keeps asking for are still unstarted: **P4.10 trash** and
-**P4.12 attachment capture**. `ctrl-t` scratch tabs are ruled in full (2026-11-13) and
+canvas-as-saved-selection (P6.10). One item the user keeps asking for is still unstarted:
+**P4.12 attachment capture** — P4.10 trash shipped 2026-11-19. `ctrl-t` scratch tabs are ruled in full (2026-11-13) and
 genuinely unbuilt — `ctrl-t` still duplicates the current note.
 
 P4.0 closed on 2026-11-08 (the hover card was its last owed item; `![[query-name]]` waits
@@ -1687,11 +1687,29 @@ edges, query nodes, MCP canvas tools) is P6.10.
   (EDGE-27 — the id is cut before heading matching), and **an embed line can carry its own
   id** (EDGE-28 — `![[a]] ^x` was not an embed at all, so labelling a working transclusion
   would have silently un-embedded it).
-- **P4.10 Trash** (brainstorm ✅, user called it "very important"; ruled **vault-local**,
-  not OS trash). **Added by the audit.** Delete already rewrites links; deleting to a
-  `.shale/trash/` instead of unlinking is the same path with one step added, and
-  `vault.rs` already ignores a `.trash` name when walking. Needs: move-in with the
-  original path recorded, a restore, an empty, and the tree/status surface for it.
+- **P4.10 Trash — closed 2026-11-19** (brainstorm ✅, user called it "very important";
+  ruled **vault-local**, not OS trash; design pass in `trash-plan.md`, where the user
+  ruled the layout, the retention and the surface). A deleted note moves to
+  `.shale/trash/<stamp>/`, where `<stamp>` is the epoch of that deletion and the path
+  under it is the path the note had — **the path is the record**, so there is no
+  manifest to keep honest and no suffix to invent for a second deletion of the same
+  path: it gets its own stamp. Retention is *keep until emptied*: no auto-purge, no
+  size cap. The surface is the sidebar's sixth view (`:trash`, `:sidebar trash`) —
+  newest deletion first, each row naming where the note came from and when it went in,
+  `enter` puts it back, `shift-d` purges it — plus `:trash restore <name>` and
+  `:trash purge <name>` through the picker and `:trash empty` for the folder whole.
+  Purge and empty ask for the word `yes`, the confirmation delete already used. A
+  restore **refuses rather than overwrites** when something has taken the original path
+  since, and the status line says which is which. An empty **folder** is still unlinked
+  rather than trashed — there is nothing in it to protect. One correction to this
+  entry as written by the audit: **delete never rewrote links** — the index reads a
+  missing target as a ghost — so a restore has nothing to undo, and the round trip is
+  proven in a test: delete, the holder's link resolves to nothing, restore, it resolves
+  again, with the holder never touched. The trash view is the one sidebar view that is
+  not about the note on screen: it answers with the index off and with no note open,
+  which is when you want it. 9 core + 9 app tests; 8 core + 8 app falsifications, all
+  RED. The `vault.rs` walk already ignored `.shale`, so trashed notes never entered the
+  tree, the index or the watcher.
 - **P4.11 Daily notes** (brainstorm ✅). **Added by the audit.** `:today` opens
   `daily/YYYY-MM-DD.md` (folder and format from config), creating it from a template
   when missing — which makes P6.4's template variables the dependency, not a separate

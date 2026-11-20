@@ -601,7 +601,7 @@ fn the_view_keys_cycle_through_every_view(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("] ]");
     cx.run_until_parked();
     assert_eq!(view(&mut cx), "props");
-    for word in ["tags", "links", "backlinks", "outline", "props"] {
+    for word in ["tags", "links", "backlinks", "outline", "trash", "props"] {
         cx.simulate_keystrokes("[");
         cx.run_until_parked();
         assert_eq!(view(&mut cx), word, "walking back from Properties");

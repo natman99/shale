@@ -119,8 +119,21 @@ impl Workspace {
             self.answer_command(answer, window, cx);
             return;
         }
-        if kind == prompt::PromptKind::Delete && !answer.eq_ignore_ascii_case("yes") {
-            self.say("delete cancelled", cx);
+        if matches!(
+            kind,
+            prompt::PromptKind::Delete
+                | prompt::PromptKind::PurgeTrash(_)
+                | prompt::PromptKind::EmptyTrash
+        ) && !answer.eq_ignore_ascii_case("yes")
+        {
+            self.say(
+                if kind == prompt::PromptKind::Delete {
+                    "delete cancelled"
+                } else {
+                    "nothing purged"
+                },
+                cx,
+            );
             self.close_prompt(window, cx);
             return;
         }
@@ -203,6 +216,12 @@ impl Workspace {
             // here rather than raised: the command line has already closed, and the
             // status line is where a reader looks for why nothing moved.
             ex::Ex::Move(folder) => self.move_command(&folder, window, cx),
+            ex::Ex::Trash(verb) => match verb {
+                ex::TrashVerb::Show => self.show_trash(&TrashShow, window, cx),
+                ex::TrashVerb::Restore(name) => self.trash_restore_picker(&name, window, cx),
+                ex::TrashVerb::Purge(name) => self.trash_purge_picker(&name, window, cx),
+                ex::TrashVerb::Empty => self.trash_empty(&TrashEmpty, window, cx),
+            },
             // `:lens` with nothing typed asks; with a name it wears that lens. A lens that
             // will not answer leaves the picture standing and says why on the status line
             // (EDGE-L6), so nothing here raises.
@@ -373,10 +392,16 @@ impl Workspace {
             prompt::PromptKind::Search => {}
             prompt::PromptKind::Delete => {
                 let target = self.prompt_target()?;
-                if self.is_dir(&target) {
-                    self.vault.delete_dir(&target)?;
+                // A folder still unlinks (an empty folder has nothing to protect);
+                // a note goes to the vault's trash instead. Everything below this
+                // line is the same either way — the tabs, the jumps and the index
+                // are told the note is gone — and the difference is only that a
+                // note now has a way back.
+                let trashed = !self.is_dir(&target);
+                if trashed {
+                    self.vault.to_trash(&target)?;
                 } else {
-                    self.vault.delete(&target)?;
+                    self.vault.delete_dir(&target)?;
                 }
                 // Every tab that was showing it becomes an empty tab: the note is
                 // gone, and a tab holding a note that no longer exists is a lie.
@@ -400,8 +425,25 @@ impl Workspace {
                 self.refresh_graph(cx);
                 self.tree_selection = None;
                 self.refresh_entries(cx);
-                self.say(format!("deleted {}", rel_text(&target)), cx);
+                // The way back is named where the reader is looking, because a
+                // trash nobody can find the door to is a note that is still gone.
+                if trashed {
+                    self.say(
+                        format!(
+                            "deleted {} to the trash · :trash restore to bring it back",
+                            rel_text(&target)
+                        ),
+                        cx,
+                    );
+                } else {
+                    self.say(format!("deleted {}", rel_text(&target)), cx);
+                }
             }
+            // The two unlinks. Each says its own reason on the status line — a purge
+            // that failed names itself, and an empty trash that was already empty is
+            // worth saying — so there is nothing for the caller to report.
+            prompt::PromptKind::PurgeTrash(at) => self.purge_trashed(&at, cx),
+            prompt::PromptKind::EmptyTrash => self.empty_trash_now(cx),
         }
         // The edit that just happened was ours, so the watcher's next pass has
         // nothing to report.

@@ -291,6 +291,7 @@ in hand. `docs/keys.md` is the human map of both halves.
 | `p` | stick the sidebar to the note it describes, or let it follow again | `PinSidebar` | — |
 | `space b` | Show or hide the sidebar | `SidebarToggle` | `sidebar.toggle` |
 | `escape` | hand the keyboard to the tab on screen | `FocusEditor` | — |
+| `shift-d` | purge the trashed note under the selection | `SidebarPurge` | — |
 
 ### while `prompt` has the keyboard
 

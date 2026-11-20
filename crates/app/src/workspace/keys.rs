@@ -466,6 +466,12 @@ fn build() -> (Vec<KeyBinding>, Vec<KeymapRow>) {
         "space b" => SidebarToggle,
         "escape" => FocusEditor,
     ]);
+    // `shift-d` in the trash view: purge that note for good, after the word `yes`.
+    // The tree's key for the same job, and it can only mean this here — a note in
+    // the trash is already out of the vault, so there is no delete left to do.
+    bind_named!(b, Some("sidebar"), [
+        "shift-d" => SidebarPurge => "purge the trashed note under the selection",
+    ]);
     // The one-line prompt. Printable characters never reach a keybinding — they
     // arrive through the input handler — so only the keys that are not text are
     // bound here.

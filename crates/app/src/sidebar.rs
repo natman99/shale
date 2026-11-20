@@ -1,11 +1,11 @@
 //! The right-hand strip's model: which view it shows, and the rows each built view draws.
 //!
 //! The strip shows **one view at a time** (sidebar-plan.md ruling 11): the outline, the
-//! notes that link this one, the notes this one links, its tags, or its properties. This
-//! module is the part that needs no window — the view list, and the outline's rows worked
-//! out from a note's text and its fold decisions.
+//! notes that link this one, the notes this one links, its tags, its properties, or what
+//! the vault's trash is holding. This module is the part that needs no window — the view
+//! list, and the outline's rows worked out from a note's text and its fold decisions.
 //!
-//! Three of the five views read the **buffer**, never the index (EDGE-S5): the outline,
+//! Three of the six views read the **buffer**, never the index (EDGE-S5): the outline,
 //! the tags and the properties all describe the note in hand, and a heading, tag or
 //! property typed a second ago is a row immediately, because it is real text the reader
 //! is looking at and the index has not caught up with it. The two link views are the other
@@ -14,14 +14,19 @@
 //! the one number a buffer view carries from the index — it is a question about the rest of
 //! the vault — and with no index it is simply absent, not zero.
 //!
+//! The trash view is neither: it reads the vault's own folder off the disk, so it answers
+//! with the index off and it is the one view that is not about the note on screen.
+//!
 //! This module stays free of windows and databases: the workspace hands it a note's text
 //! or the index's rows, and the rules about what a row means are all here.
 
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use shale_core::fold::{FoldState, fold_regions};
 use shale_core::frontmatter::{Kind, Prop};
 use shale_core::mdstyle::object::heading_lines;
+use shale_core::vault::rel_text;
 
 use crate::workspace::index::shown;
 use crate::workspace::open::{prop_token, tag_token};
@@ -41,16 +46,21 @@ pub enum View {
     Outgoing,
     Tags,
     Properties,
+    /// What the vault's trash is holding (roadmap P4.10). The one view that is not
+    /// about the note on screen: it is about the vault, and it is the only way back
+    /// for a deleted note besides the command line.
+    Trash,
 }
 
 impl View {
     /// Every view, in the order `[`/`]` walk them.
-    pub const ALL: [View; 5] = [
+    pub const ALL: [View; 6] = [
         View::Outline,
         View::Backlinks,
         View::Outgoing,
         View::Tags,
         View::Properties,
+        View::Trash,
     ];
 
     /// What the header strip says.
@@ -61,6 +71,7 @@ impl View {
             View::Outgoing => "Links from here",
             View::Tags => "Tags",
             View::Properties => "Properties",
+            View::Trash => "Trash",
         }
     }
 
@@ -72,6 +83,7 @@ impl View {
             View::Outgoing => "links",
             View::Tags => "tags",
             View::Properties => "props",
+            View::Trash => "trash",
         }
     }
 
@@ -107,6 +119,7 @@ impl View {
             View::Outgoing => "this note links nothing",
             View::Tags => "no tags in this note",
             View::Properties => "no properties in this note",
+            View::Trash => "nothing is in the trash",
         }
     }
 
@@ -119,12 +132,29 @@ impl View {
         matches!(self, View::Backlinks | View::Outgoing)
     }
 
+    /// Whether this view has nothing to answer with when no note is on screen.
+    ///
+    /// Four of the six views describe the note in hand, so with a graph tab, a blank
+    /// tab or a query tab in front of them there is nothing to describe and the strip
+    /// keeps the keyboard away (EDGE-S1). The trash view is the exception: it is about
+    /// the vault, and it has rows whether or not a note is open — which is exactly
+    /// when a reader wants it, having just deleted the note they were looking at.
+    #[must_use]
+    pub fn needs_subject(self) -> bool {
+        self != View::Trash
+    }
+
     /// Whether this view has rows. A view that is planned but not built is still
     /// selectable and says so, so the verb is complete before the views are (ruling 16).
     pub fn built(self) -> bool {
         matches!(
             self,
-            View::Outline | View::Backlinks | View::Outgoing | View::Tags | View::Properties
+            View::Outline
+                | View::Backlinks
+                | View::Outgoing
+                | View::Tags
+                | View::Properties
+                | View::Trash
         )
     }
 }
@@ -178,6 +208,11 @@ pub enum Act {
     /// (`PickerTarget::PropKey`) — the next question is a vault question, and the search is
     /// the surface that answers it.
     Ask(String),
+    /// Move a trashed note back to the path it came from (the trash view's row). The
+    /// path is the note's place **in the trash**, which is what the vault's restore
+    /// takes; the origin is what the row shows, because that is the name the reader
+    /// is looking for.
+    Restore(PathBuf),
 }
 
 /// The Outline view's rows for a note's text, honouring the note's fold decisions.
@@ -264,6 +299,48 @@ pub fn link_rows(ends: &[(PathBuf, String, usize)], to_here: bool) -> Vec<Row> {
             }
         })
         .collect()
+}
+
+/// The Trash view's rows: what the vault's trash is holding, newest deletion first
+/// (the order `shale_core::trash` hands them over in).
+///
+/// A row says the path the note **came from** — the name the reader is hunting —
+/// and the moment it went in, which is the only thing that tells two deletions of
+/// the same path apart. `enter` moves it back; nothing here is a preview, because
+/// the note is not in the vault to preview.
+pub fn trash_rows(items: &[shale_core::trash::TrashedNote]) -> Vec<Row> {
+    items
+        .iter()
+        .enumerate()
+        .map(|(at, item)| Row {
+            key: at,
+            depth: 1,
+            text: format!("{} · {}", rel_text(&item.origin), when(item.deleted_at)),
+            foldable: false,
+            closed: false,
+            ghost: false,
+            count: None,
+            act: Act::Restore(item.trash_rel.clone()),
+        })
+        .collect()
+}
+
+/// The day and time a deletion happened, in the same UTC calendar the database's
+/// backup names are built from (`shale_core::query::civil_date`). The vault stores
+/// the moment as seconds; showing them in the reader's local zone would need a
+/// timezone, and a label that quietly means UTC and says so is honest.
+pub(crate) fn when(at: SystemTime) -> String {
+    let secs = at
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let clock = secs.rem_euclid(86_400);
+    format!(
+        "{} {:02}:{:02}",
+        shale_core::query::civil_date(secs),
+        clock / 3_600,
+        (clock % 3_600) / 60
+    )
 }
 
 /// The Tags view's rows: the tags this note carries, each carrying how many **other**
@@ -434,8 +511,8 @@ mod tests {
             view = view.step(1);
         }
         assert_eq!(seen, View::ALL.to_vec());
-        assert_eq!(View::Outline.step(-1), View::Properties);
-        assert_eq!(View::Properties.step(1), View::Outline);
+        assert_eq!(View::Outline.step(-1), View::Trash);
+        assert_eq!(View::Trash.step(1), View::Outline);
     }
 
     #[test]

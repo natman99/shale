@@ -115,6 +115,10 @@ pub(crate) enum Ex {
     /// names — and folders that are not there yet are created, the same rule a rename
     /// follows. Renaming while moving is `:rename`'s job; this verb does not do it.
     Move(String),
+    /// The vault's trash (roadmap P4.10): the folder a deleted note goes to instead
+    /// of going away. The verb says which door, and the two that name a note carry
+    /// what was typed after them as the picker's seed.
+    Trash(TrashVerb),
     /// `lens [name]`: the graph wears a saved query (P4.16). No name opens the picker;
     /// `none` takes the lens off — a name, not a mode (EDGE-L9). `lens save <name>` keeps
     /// the filter line's question as a lens and puts it on. The name is a lens's own,
@@ -191,6 +195,20 @@ pub(crate) enum Ex {
     Unknown(String),
 }
 
+/// Which of the trash's doors a `:trash` line asked for — see [`Ex::Trash`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum TrashVerb {
+    /// The strip, showing the trash view.
+    Show,
+    /// Name a note and move it back to the path it came from. The string is the
+    /// picker's seed, and may be empty.
+    Restore(String),
+    /// Name a note and unlink it for good, after the word `yes`.
+    Purge(String),
+    /// Empty the whole folder, after the word `yes`.
+    Empty,
+}
+
 impl Ex {
     /// The registry id this line dispatches, or `None` for `Empty` and `Unknown`
     /// (which run nothing). The argument forms (`:theme gruvbox`,
@@ -229,6 +247,10 @@ impl Ex {
             Ex::PasteClipboard => "clipboard.paste",
             Ex::WordCount(_) => "vault.wordcount",
             Ex::Move(_) => "note.move",
+            Ex::Trash(TrashVerb::Show) => "trash.show",
+            Ex::Trash(TrashVerb::Restore(_)) => "trash.restore",
+            Ex::Trash(TrashVerb::Purge(_)) => "trash.purge",
+            Ex::Trash(TrashVerb::Empty) => "trash.empty",
             Ex::Lens(_) => "graph.lens",
             Ex::Props => "vault.props",
             Ex::PropertyKeys => "vault.keys",
@@ -441,6 +463,22 @@ pub(crate) fn parse(line: &str) -> Ex {
         // A saved question, run rather than read: the picker lists the vault's `.shq`
         // files and the answer comes back as rows.
         "move" => Ex::Move(rest.to_string()),
+        // The vault's trash (roadmap P4.10). Bare is the strip's trash view; the
+        // two verbs that name a note seed the picker with whatever was typed after
+        // them rather than matching it themselves, so a half-remembered name still
+        // finds its row and two deletions of the same path stay two rows.
+        "trash" => match rest.split_once(' ') {
+            None => match rest {
+                "" => Ex::Trash(TrashVerb::Show),
+                "restore" => Ex::Trash(TrashVerb::Restore(String::new())),
+                "purge" => Ex::Trash(TrashVerb::Purge(String::new())),
+                "empty" => Ex::Trash(TrashVerb::Empty),
+                _ => Ex::Unknown(format!("{word} {rest}")),
+            },
+            Some(("restore", name)) => Ex::Trash(TrashVerb::Restore(name.trim().to_string())),
+            Some(("purge", name)) => Ex::Trash(TrashVerb::Purge(name.trim().to_string())),
+            Some(_) => Ex::Unknown(format!("{word} {rest}")),
+        },
         "lens" => Ex::Lens(rest.to_string()),
         "sections" => Ex::Sections(rest.to_string()),
         // One block, by its id. The same two halves as `:sections`: the note on screen

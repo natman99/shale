@@ -120,6 +120,10 @@ pub(super) fn push_row(
                 // open the search field, and the search field takes the keyboard — which
                 // is the one thing a click in this strip does not do. `enter` asks.
                 sidebar::Act::Ask(_) => {}
+                // Restoring a note out of the trash is a file moving back into the vault,
+                // so it is a commit rather than a look: `enter` restores, a click only
+                // selects the row.
+                sidebar::Act::Restore(_) => {}
             }
             cx.notify();
         }));
@@ -245,8 +249,10 @@ impl Workspace {
         // Handing the keyboard to a surface with nothing in it is the dead-key problem
         // pointed the other way: the key does something, and the something is empty. A
         // graph tab, a blank tab and a query tab have no subject (EDGE-S1), so the
-        // keyboard stays where it is and the status line says why.
-        if self.sidebar_subject(cx).is_none() {
+        // keyboard stays where it is and the status line says why. The trash view is
+        // the one view with no subject to need — it answers about the vault, and the
+        // moment a reader reaches for it is right after a note disappeared.
+        if self.sidebar_view.needs_subject() && self.sidebar_subject(cx).is_none() {
             self.say("the strip has no note to describe", cx);
             cx.notify();
             return;
@@ -386,6 +392,13 @@ impl Workspace {
                     }
                 }
                 self.focus_editor(&FocusEditor, window, cx);
+            }
+            sidebar::Act::Restore(at) => {
+                // The row's key is its position in the trash listing, so the path has to
+                // come off the row rather than be guessed at — and it is the trash path,
+                // not the origin: the origin is what the row *says*, and the vault's
+                // restore is the one that knows where it belongs.
+                self.restore_trashed(&at, cx);
             }
         }
     }
@@ -708,6 +721,20 @@ impl Workspace {
             View::Backlinks | View::Outgoing => self.sidebar_links(cx),
             View::Tags => self.sidebar_tags(cx),
             View::Properties => self.sidebar_props(cx),
+            View::Trash => self.sidebar_trash(),
+        }
+    }
+
+    /// The Trash view's rows: what the vault's trash folder is holding, read off the
+    /// disk. Not index-backed — the trash is a folder, and it answers with the index
+    /// off — and not about the note on screen either, which is why it needs no subject.
+    fn sidebar_trash(&self) -> Vec<sidebar::Row> {
+        match self.vault.trashed() {
+            Ok(items) => sidebar::trash_rows(&items),
+            Err(err) => {
+                tracing::warn!("the trash could not be read: {err:#}");
+                Vec::new()
+            }
         }
     }
 

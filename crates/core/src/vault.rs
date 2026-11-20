@@ -841,7 +841,7 @@ fn check_name(name: &str, rel: &Path) -> Result<()> {
 
 /// Refuse to touch anything under a dot directory, which is where the vault's
 /// own machinery (`.obsidian`, `.shale`, `.git`) lives.
-fn guard_unprotected(rel: &Path) -> Result<()> {
+pub(crate) fn guard_unprotected(rel: &Path) -> Result<()> {
     for comp in rel.components() {
         if let Component::Normal(c) = comp
             && c.to_string_lossy().starts_with('.')

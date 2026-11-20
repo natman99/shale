@@ -92,6 +92,7 @@ mod start;
 mod startup;
 mod status;
 mod tabs;
+mod trash;
 mod tree;
 mod vaults;
 mod views;

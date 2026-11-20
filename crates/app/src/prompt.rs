@@ -13,6 +13,7 @@
 //! shared [`FieldElement`], which is also what the pickers draw.
 
 use std::ops::Range;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui::{
@@ -58,6 +59,12 @@ pub(crate) enum PromptKind {
     Rename,
     /// A delete, which the user confirms rather than accidentally triggering.
     Delete,
+    /// Purging one note out of the trash: the same `yes`, and the note's place in
+    /// the trash rides along because the prompt outlives the picker or the strip
+    /// that opened it (roadmap P4.10).
+    PurgeTrash(PathBuf),
+    /// Emptying the trash whole: the `yes` again, with nothing riding along.
+    EmptyTrash,
     /// The new spelling of a property key, with the old one carried along: the
     /// rename reaches every note that writes it (P4.3a M5). The old key rides in the
     /// kind because the prompt outlives the picker that chose it, and the answer is
