@@ -761,7 +761,7 @@ pub fn is_note_name(name: &str) -> bool {
 /// Validate a vault-relative path that Shale is about to **create**: every
 /// component must be a name a vault can hold, and the path may not traverse.
 /// Returns the same path with any `.` components dropped.
-fn checked_rel(rel: &Path) -> Result<PathBuf> {
+pub(crate) fn checked_rel(rel: &Path) -> Result<PathBuf> {
     if rel.as_os_str().is_empty() {
         bail!("a name cannot be empty");
     }

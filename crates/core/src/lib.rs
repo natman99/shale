@@ -1,4 +1,5 @@
 mod atomic;
+pub mod attachments;
 #[cfg(test)]
 mod bench_paths;
 pub mod buffer;

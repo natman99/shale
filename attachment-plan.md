@@ -64,6 +64,15 @@ no image entry — text only. So:
 
 ## Milestones (proposed)
 
+**M1 shipped 2026-11-19** (`crates/core/src/attachments.rs`): `Vault::capture(bytes,
+original, folder, fallback_ext, when)` → the vault-relative path it wrote, naming per the
+`brainstorm.md` ruling (`YYYY-MM-DD-HHMM-<stem>.ext`, hash stem when the source has no
+usable name, `-2`/`-3` only on a collision, never over an existing attachment). 14 tests,
+7 falsifications all RED. Two notes from building it: the folder guard and the name guard
+collapsed into one on the whole path (the separate folder guard was provably redundant —
+the mutation that removed it changed nothing), and `capture_preview`/`is_captured_name`
+were written, then deleted as surface nothing calls yet.
+
 - **M1 — the seam.** `core`: a capture function that takes bytes, a suggested name and the
   config, and returns the vault-relative path it wrote, without knowing anything about
   clipboards or windows. Unit tests + falsifications (a name that collides, bytes that are
