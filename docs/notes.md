@@ -260,6 +260,31 @@ inside an embed because it would clone one. Raw mode draws the `![[…]]` line a
 body, so `:raw` steps you out of the block instead of leaving the caret on text that
 has stopped being drawn.
 
+## Pictures
+
+A picture can live in the vault beside the notes, and a note asks for one with the
+same embed syntax it uses for another note:
+
+```
+![[attachments/2026-11-20-1430-map-of-the-keep.png]]
+```
+
+A line that is nothing but an embed like that is drawn as the picture.
+
+Pasting a picture off the system clipboard (`ctrl-shift-v`) writes it into the vault
+and puts that line on the row below the caret. The file lands in `attachments/` at
+the vault root, named for the moment it arrived and the name it arrived with. A
+capture never overwrites a file that is already there — a second copy of the same
+picture gets a `-2` on the end — and a picture that arrives with no name of its own
+is named for what it is: eight digits of a hash of its bytes.
+
+A format Shale cannot draw is refused rather than filed away: the status line says
+what was refused and nothing is written. A read-only note is refused the same way,
+because the file would be real and the note would have no way to ask for it.
+
+The other half is not built yet: a picture dragged onto a note, and an embed in the
+middle of a sentence rather than on a line of its own.
+
 ## Finding things
 
 | door | what it does |

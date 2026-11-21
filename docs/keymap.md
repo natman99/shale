@@ -117,7 +117,7 @@ in hand. `docs/keys.md` is the human map of both halves.
 | `ctrl-shift-z` | Redo | `Redo` | `note.redo` |
 | `ctrl-y` | Redo | `Redo` | `note.redo` |
 | `ctrl-shift-c` | Copy to clipboard | `CopyText` | `clipboard.copy` |
-| `ctrl-shift-v` | Paste from clipboard | `PasteText` | `clipboard.paste` |
+| `ctrl-shift-v` | Paste text or an attachment | `PasteText` | `clipboard.paste` |
 | `u` | the vim engine takes this key | `VimU` | — |
 | `/` | search this note | `SearchBuffer` | — |
 | `n` | next match in this note | `SearchNext` | — |
@@ -220,7 +220,7 @@ in hand. `docs/keys.md` is the human map of both halves.
 | `ctrl-shift-z` | Redo | `Redo` | `note.redo` |
 | `ctrl-y` | Redo | `Redo` | `note.redo` |
 | `ctrl-shift-c` | Copy to clipboard | `CopyText` | `clipboard.copy` |
-| `ctrl-shift-v` | Paste from clipboard | `PasteText` | `clipboard.paste` |
+| `ctrl-shift-v` | Paste text or an attachment | `PasteText` | `clipboard.paste` |
 | `left` | the vim engine takes this key | `VimLeft` | — |
 | `right` | the vim engine takes this key | `VimRight` | — |
 | `up` | the vim engine takes this key | `VimUp` | — |
@@ -246,7 +246,7 @@ in hand. `docs/keys.md` is the human map of both halves.
 | `ctrl-shift-z` | Redo | `Redo` | `note.redo` |
 | `ctrl-y` | Redo | `Redo` | `note.redo` |
 | `ctrl-shift-c` | Copy to clipboard | `CopyText` | `clipboard.copy` |
-| `ctrl-shift-v` | Paste from clipboard | `PasteText` | `clipboard.paste` |
+| `ctrl-shift-v` | Paste text or an attachment | `PasteText` | `clipboard.paste` |
 
 ### while `tree` has the keyboard
 

@@ -111,6 +111,15 @@ pub enum EditorEvent {
     /// The note's text changed. The workspace uses this to keep the spell and
     /// grammar checker's copy of the document in step with the buffer.
     Changed,
+    /// A picture from outside the vault became a file inside it (roadmap P4.12).
+    /// The editor wrote the file and put the embed where the caret was; the window
+    /// hears that the vault has a new file in it and says what happened, because
+    /// "it worked" and "nothing happened" look identical from inside a note.
+    AttachmentCaptured { path: std::path::PathBuf },
+    /// A paste was refused: the clipboard holds a picture this app cannot keep or
+    /// show, or the note has nowhere to put one. Said rather than swallowed — a
+    /// pressed key that is silent reads as a broken key.
+    AttachmentRefused { reason: String },
     /// The pointer moved over the note, landing on buffer offset `offset` of
     /// line `line`, at the window position `at`.
     ///
@@ -1100,6 +1109,18 @@ impl MarkdownEditor {
         self.vault = Some(vault);
         self.attachments = attachments;
         cx.notify();
+    }
+
+    /// Which attachment files this view can resolve an embed against, as the
+    /// renderer sees them. How a test checks that a file the vault just gained
+    /// reached the note that asked for it: an embed whose file the view has never
+    /// heard of is drawn as the text `![[…]]` and nothing more.
+    #[cfg(test)]
+    pub(crate) fn attachment_paths(&self) -> Vec<String> {
+        self.attachments
+            .iter()
+            .map(|entry| rel_text(&entry.path))
+            .collect()
     }
 
     /// Hand this view the index a query note's program runs against, or `None` when

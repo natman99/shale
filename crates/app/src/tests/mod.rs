@@ -58,6 +58,7 @@ use std::path::Path;
 use std::rc::Rc;
 use std::time::Duration;
 
+mod attachments;
 mod autosave;
 mod beats;
 mod blocks;

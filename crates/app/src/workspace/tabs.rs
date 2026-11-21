@@ -426,6 +426,11 @@ impl Workspace {
             // The scroll belongs to the window's business: it is the window that places a
             // card or a panel over the note, and it hears about the wheel on its own.
             EditorEvent::Scrolled => {}
+            // A capture is the window's, not the tab's: it owns the status line and
+            // the vault's list of files. The tab's own work already ran, because the
+            // embed the paste inserted goes through the same dirty path as a text
+            // paste — so the autosave and the checker are already chasing it.
+            EditorEvent::AttachmentCaptured { .. } | EditorEvent::AttachmentRefused { .. } => {}
         }
         cx.notify();
     }

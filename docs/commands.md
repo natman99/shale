@@ -55,7 +55,7 @@ as you would type it.
 | `note.undo` | Undo | `u, ctrl-z` | — | — |
 | `note.redo` | Redo | `ctrl-r, ctrl-y, ctrl-shift-z` | — | — |
 | `clipboard.copy` | Copy to clipboard | `ctrl-shift-c, space y` | `:y`, `:yank`, `:clip`, `:copy` | — |
-| `clipboard.paste` | Paste from clipboard | `ctrl-shift-v` | `:paste`, `:p` | — |
+| `clipboard.paste` | Paste text or an attachment | `ctrl-shift-v` | `:paste`, `:p` | — |
 | `vault.props` | Show this note's properties | — | `:props`, `:properties` | — |
 | `vault.keys` | List the vault's property keys | — | `:keys` | — |
 | `vault.sections` | Jump to a section | — | `:sections [pattern]` | `[pattern]` |

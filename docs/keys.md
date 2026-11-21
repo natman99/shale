@@ -47,7 +47,7 @@ authority on ids and `:` spellings.
 | `ctrl-q` | quit every window (`:qall`) |
 | `ctrl-w h` / `ctrl-w l` | keyboard to the file tree / back to the note |
 | `ctrl-z`, `ctrl-r`, `ctrl-y`, `ctrl-shift-z` | undo, redo |
-| `ctrl-shift-c`, `ctrl-shift-v` | system clipboard copy, paste |
+| `ctrl-shift-c`, `ctrl-shift-v` | system clipboard copy, paste — a pasted picture becomes an attachment |
 
 ## The `ctrl-w` alphabet (panes)
 

@@ -9,6 +9,7 @@
 //! `Workspace`'s private state directly; anything one of them calls on another is
 //! `pub(super)`.
 
+mod attachments;
 mod bar;
 mod checker;
 mod edits;
@@ -873,6 +874,8 @@ impl Workspace {
                 EditorEvent::Hovered { offset, line, at } => {
                     ws.pointer_hovered(*offset, *line, *at, window, cx)
                 }
+                EditorEvent::AttachmentCaptured { path } => ws.note_captured(path, cx),
+                EditorEvent::AttachmentRefused { reason } => ws.capture_refused(reason, cx),
                 // Everything else the editor reports is handled by the subscription
                 // the tab itself makes, which needs no window.
                 EditorEvent::FollowLink { .. }

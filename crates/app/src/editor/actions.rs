@@ -2,14 +2,14 @@
 //! handlers its key context wires to actions. `render` binds these; the keys
 //! themselves are mapped in `crate::acts`.
 
-use gpui::{Action, Context, Window};
+use gpui::{Action, ClipboardEntry, ClipboardItem, Context, Window};
 use shale_core::continuation::{EnterAction, enter_action};
 use shale_core::mdstyle::Style;
 use shale_core::vim::{Key, Mode, Outcome};
 
 use crate::acts::*;
 
-use super::{MarkdownEditor, View};
+use super::{EditorEvent, MarkdownEditor, View};
 
 impl MarkdownEditor {
     /// Status-bar hint for a half-typed command, e.g. `3d`, `2` or `df`.
@@ -592,6 +592,93 @@ impl MarkdownEditor {
     }
 
     pub(super) fn on_paste(&mut self, _: &PasteText, _window: &mut Window, cx: &mut Context<Self>) {
+        // One decision, made once: what the clipboard is holding decides what a
+        // paste is. A picture the app can show becomes a file in the vault and an
+        // embed at the caret; everything else is the text this key has always
+        // pasted. The two branches never meet, so a paste can only do one of them.
+        let item = cx.read_from_clipboard();
+        match item.as_ref().map(classify_clipboard) {
+            Some(Pasteboard::Image(image)) => self.paste_image(image, cx),
+            Some(Pasteboard::Unshowable(image)) => self.refuse_paste(
+                &format!(
+                    "{} is not a picture Shale can show",
+                    image.format.mime_type()
+                ),
+                cx,
+            ),
+            Some(Pasteboard::Text) | Some(Pasteboard::Nothing) | None => self.paste_text(cx),
+        }
+    }
+
+    /// The picture half of a paste: write the bytes into the vault's attachment
+    /// folder, then put the embed where the caret stands.
+    ///
+    /// The file is only written once the note can take the embed: a read-only note
+    /// would otherwise end up with a picture in its vault and no way to see which
+    /// note asked for it.
+    fn paste_image(&mut self, image: &gpui::Image, cx: &mut Context<Self>) {
+        if self.is_read_only() {
+            self.refuse_paste(
+                "this note is read-only, so the picture has nowhere to go",
+                cx,
+            );
+            return;
+        }
+        let Some(vault) = self.vault.clone() else {
+            self.refuse_paste(
+                "this note is not in a vault, so there is nowhere to keep it",
+                cx,
+            );
+            return;
+        };
+        let when = std::time::SystemTime::now();
+        match vault.capture(
+            &image.bytes,
+            None,
+            &shale_core::attachments::attachments_rel(),
+            image.format.extension(),
+            when,
+        ) {
+            Ok(rel) => {
+                let embed = shale_core::attachments::embed_text(&rel);
+                // The embed goes on a line of its own, because the renderer draws
+                // a picture for a line that *is* an embed — inline would leave the
+                // reader looking at brackets where a picture should be. It goes on
+                // the line **below** the caret rather than cutting the caret's
+                // sentence in half, and an empty line under the caret is taken
+                // outright instead of being doubled.
+                let (offset, text) = {
+                    let buffer = self.buffer.borrow();
+                    let (row, _) = buffer.row_col(buffer.cursor());
+                    let (start, end) = (buffer.line_start(row), buffer.line_end(row));
+                    if start == end {
+                        (start, embed.clone())
+                    } else {
+                        (end, format!("\n{embed}"))
+                    }
+                };
+                let before = self.buffer.borrow().change_id();
+                self.buffer
+                    .borrow_mut()
+                    .insert_at(&self.slot, offset, &text);
+                // Same rule as a text paste: a refused insert is not an edit, and
+                // replaying it with `.` would be a second paste that did nothing.
+                if self.buffer.borrow().change_id() != before {
+                    self.insert_edit(&text, cx);
+                }
+                cx.emit(EditorEvent::AttachmentCaptured { path: rel });
+            }
+            Err(err) => self.refuse_paste(&format!("{err:#}"), cx),
+        }
+    }
+
+    fn refuse_paste(&mut self, reason: &str, cx: &mut Context<Self>) {
+        cx.emit(EditorEvent::AttachmentRefused {
+            reason: reason.to_string(),
+        });
+    }
+
+    fn paste_text(&mut self, cx: &mut Context<Self>) {
         if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
             // The clipboard becomes the vim register as well, so `p`, `P` and `.`
             // can carry the same text on: pasting from outside is how a register
@@ -608,5 +695,40 @@ impl MarkdownEditor {
                 self.insert_edit(&text, cx);
             }
         }
+    }
+}
+
+/// What a paste would do with what the clipboard is holding.
+///
+/// The order matters: a picture wins over text, because the programs that put a
+/// picture on the clipboard often leave a text form beside it, and the reader
+/// pressing paste next to a caret in a note wants the picture they copied.
+enum Pasteboard<'a> {
+    Nothing,
+    Text,
+    Image(&'a gpui::Image),
+    /// A picture, in a format this app cannot draw. Keeping it would fill the
+    /// vault with files that never show up anywhere, so it is refused by name.
+    Unshowable(&'a gpui::Image),
+}
+
+fn classify_clipboard(item: &ClipboardItem) -> Pasteboard<'_> {
+    for entry in &item.entries {
+        if let ClipboardEntry::Image(image) = entry {
+            // The same predicate the tree uses to decide a file is a picture: one
+            // rule for "can Shale show this", not one for the tree and another for
+            // the clipboard.
+            let probe = format!("x.{}", image.format.extension());
+            return if shale_core::vault::is_image_name(&probe) {
+                Pasteboard::Image(image)
+            } else {
+                Pasteboard::Unshowable(image)
+            };
+        }
+    }
+    if item.text().is_some() {
+        Pasteboard::Text
+    } else {
+        Pasteboard::Nothing
     }
 }

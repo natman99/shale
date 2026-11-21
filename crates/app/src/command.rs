@@ -662,7 +662,7 @@ const ALL: &[Command] = &[
     },
     Command {
         id: "clipboard.paste",
-        label: "Paste from clipboard",
+        label: "Paste text or an attachment",
         keys: "ctrl-shift-v",
         ex: &["paste", "p"],
         args: "",

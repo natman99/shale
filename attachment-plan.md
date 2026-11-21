@@ -73,6 +73,18 @@ collapsed into one on the whole path (the separate folder guard was provably red
 the mutation that removed it changed nothing), and `capture_preview`/`is_captured_name`
 were written, then deleted as surface nothing calls yet.
 
+**M2 shipped 2026-11-20** (`editor/actions.rs`, `workspace/attachments.rs`): `ctrl-shift-v`
+classifies the clipboard once (`Pasteboard`: nothing, text, image, image-in-a-format-this-app
+cannot draw) and branches from that. A picture goes through `Vault::capture` and the note gets
+its embed **on the row below the caret**, not inline: the renderer draws a picture for a line
+that *is* an embed, and cutting the reader's sentence in half is worse than putting the picture
+under it. An empty line under the caret is taken outright. A picture wins over text sitting
+beside it on the clipboard (programs that put a picture there often leave text too). An
+unshowable format and a read-only note are refused by name, nothing written, status line says
+so. 9 app tests, 9 falsifications all RED. One hook added for testability:
+`MarkdownEditor::attachment_paths` (which files the view can resolve an embed against) —
+without it, "the window refreshed the file list" has no observable consequence.
+
 - **M1 — the seam.** `core`: a capture function that takes bytes, a suggested name and the
   config, and returns the vault-relative path it wrote, without knowing anything about
   clipboards or windows. Unit tests + falsifications (a name that collides, bytes that are
