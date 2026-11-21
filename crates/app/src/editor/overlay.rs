@@ -1314,6 +1314,9 @@ impl MarkdownEditor {
             callout_mark: false,
             table: None,
             image: None,
+            // An entered embed's block is painted from another note's buffer, and
+            // its pictures are not resolved here: the seam shows text.
+            inline_images: Vec::new(),
             char_width,
             palette: Rc::clone(&self.palette),
             fold,

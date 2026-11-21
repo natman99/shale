@@ -145,16 +145,16 @@ impl Render for MarkdownEditor {
         // picture or its source follows the same live-preview rule as every
         // other marker, and a row drawn as a picture never soft-wraps.
         let active = self.active_rows(selection);
-        let image_plans: Vec<Option<image::ImagePlan>> = match self.vault.as_ref() {
+        let row_images: Vec<image::RowImages> = match self.vault.as_ref() {
             // Raw mode shows an embed's source and never the picture.
             Some(vault) if self.view != View::Raw => {
-                image::plans_by_row(self.note.buffer.borrow().text(), vault, &self.attachments)
+                image::images_by_row(self.note.buffer.borrow().text(), vault, &self.attachments)
             }
             _ => Vec::new(),
         };
         let image_rows: Vec<bool> = (0..line_count)
             .map(|row| {
-                image_plans.get(row).is_some_and(|plan| plan.is_some())
+                row_images.get(row).is_some_and(|row| row.whole.is_some())
                     && !active.get(row).copied().unwrap_or(false)
             })
             .collect();
@@ -164,23 +164,107 @@ impl Render for MarkdownEditor {
                     || image_rows.get(row).copied().unwrap_or(false)
             })
             .collect();
-        // Live preview: every row but the cursor's and the selection's is painted
-        // without its markdown markers, and the wrap model has to measure the text
-        // that is actually left visible. A table row hides its markers too, but
-        // the grid paint applies them cell by cell.
-        let hidden = self.hidden_markers(selection);
-        // What each row is painted from: the pieces live preview leaves of it, and
-        // the straight quotes the frame draws curly. They change what a row looks
-        // like without changing its pieces, so both the wrap model and the paint
-        // need them, and the map has to be built from both at once.
-        let paint = self.row_paint(&hidden);
         // One character cell of the resolved face, which is what turns the grid's
-        // character geometry into pixels.
+        // character geometry into pixels. Asked for before the pictures, because a
+        // picture's room is counted in cells.
         let char_width = {
             let text_system = window.text_system();
             let font_id = text_system.resolve_font(&font(self.font_family.clone()));
             text_system.layout_width(font_id, px(self.font_size), 'a')
         };
+        // Ask gpui for each picture it will draw. It decodes on a background
+        // thread and marks the view for redraw when the file arrives, so the
+        // frame right after an embed is typed shows its source and the next one
+        // shows the image.
+        let (images, inline_pictures) = {
+            let mut load = |plan: &image::ImagePlan| -> Option<image::ImagePaint> {
+                let source = gpui::Resource::Path(plan.path.clone().into());
+                match window.use_asset::<ImgResourceLoader>(&source, cx) {
+                    Some(Ok(data)) => Some(image::draw_size(
+                        &data,
+                        window.scale_factor(),
+                        wrap_width,
+                        plan,
+                    )),
+                    // The asset cache holds the failure, so this repeats every
+                    // frame: trace level, and the row keeps showing its source.
+                    Some(Err(err)) => {
+                        tracing::trace!(path = %plan.path.display(), "image not loaded: {err:#}");
+                        None
+                    }
+                    // Still decoding.
+                    None => None,
+                }
+            };
+            let images: Vec<Option<image::ImagePaint>> = image_rows
+                .iter()
+                .enumerate()
+                .map(|(row, shown)| {
+                    if !*shown {
+                        return None;
+                    }
+                    row_images
+                        .get(row)
+                        .and_then(|row| row.whole.as_ref())
+                        .and_then(&mut load)
+                })
+                .collect();
+            // A picture inside a row's text is drawn only once its file has
+            // arrived: until then the row shows its source, which is what an
+            // embed being typed looks like. The row the cursor is on keeps its
+            // source too, so the embed stays editable (ruling 13).
+            let inline: Vec<Vec<(std::ops::Range<usize>, image::ImagePaint)>> = (0..line_count)
+                .map(|row| {
+                    if active.get(row).copied().unwrap_or(false) {
+                        return Vec::new();
+                    }
+                    row_images
+                        .get(row)
+                        .map(|row| {
+                            row.inline
+                                .iter()
+                                .filter_map(|(range, plan)| Some((range.clone(), load(plan)?)))
+                                .collect()
+                        })
+                        .unwrap_or_default()
+                })
+                .collect();
+            (images, inline)
+        };
+        // Live preview: every row but the cursor's and the selection's is painted
+        // without its markdown markers, and the wrap model has to measure the text
+        // that is actually left visible. A table row hides its markers too, but
+        // the grid paint applies them cell by cell.
+        let mut hidden = self.hidden_markers(selection);
+        // An embedded picture inside a row's text hides its source, and the room it
+        // takes is measured in cells so the text after the picture flows around it
+        // instead of under it.
+        let mut rooms: Vec<Vec<(usize, usize, u32)>> = vec![Vec::new(); line_count];
+        for (row, pictures) in inline_pictures.iter().enumerate() {
+            for (range, picture) in pictures {
+                let columns = (f32::from(picture.width) / f32::from(char_width))
+                    .round()
+                    .max(1.) as u32;
+                if let Some(row_hidden) = hidden.get_mut(row) {
+                    row_hidden.push((range.start, range.end));
+                }
+                if let Some(row_rooms) = rooms.get_mut(row) {
+                    row_rooms.push((range.start, range.end, columns));
+                }
+            }
+            // The pieces are cut from hidden ranges walked in order, which stop at
+            // the first range already passed. An embed covers the `![[` and `]]`
+            // markers live preview already hides, so appended after them it would be
+            // walked past and its source left painted: sorted in with them instead.
+            if let Some(row_hidden) = hidden.get_mut(row) {
+                row_hidden.sort_by_key(|&(start, _)| start);
+            }
+        }
+        // What each row is painted from: the pieces live preview leaves of it, and
+        // the straight quotes the frame draws curly. They change what a row looks
+        // like without changing its pieces, so both the wrap model and the paint
+        // need them, and the map has to be built from both at once.
+        let paint = self.row_paint(&hidden, &rooms);
         // One wrapper per (heading level, regular or wide face), so every row is
         // measured with the face and size it will be painted with. They outlive the
         // display-line pass because an embed's rows are measured with the same ones: a
@@ -250,38 +334,6 @@ impl Render for MarkdownEditor {
         if self.typewriter {
             self.typewriter_scroll(cursor, self.caret_scroll_item());
         }
-
-        // Ask gpui for each picture it will draw. It decodes on a background
-        // thread and marks the view for redraw when the file arrives, so the
-        // frame right after an embed is typed shows its source and the next one
-        // shows the image.
-        let images: Vec<Option<image::ImagePaint>> = image_rows
-            .iter()
-            .enumerate()
-            .map(|(row, shown)| {
-                if !*shown {
-                    return None;
-                }
-                let plan = image_plans.get(row).cloned().flatten()?;
-                let source = gpui::Resource::Path(plan.path.clone().into());
-                match window.use_asset::<ImgResourceLoader>(&source, cx) {
-                    Some(Ok(data)) => Some(image::draw_size(
-                        &data,
-                        window.scale_factor(),
-                        wrap_width,
-                        &plan,
-                    )),
-                    // The asset cache holds the failure, so this repeats every
-                    // frame: trace level, and the row keeps showing its source.
-                    Some(Err(err)) => {
-                        tracing::trace!(path = %plan.path.display(), "image not loaded: {err:#}");
-                        None
-                    }
-                    // Still decoding.
-                    None => None,
-                }
-            })
-            .collect();
 
         div()
             .key_context(context)
@@ -671,6 +723,27 @@ impl Render for MarkdownEditor {
                             .filter(|(offset, _)| *offset >= dl.start && *offset < dl.end)
                             .copied()
                             .collect();
+                        // The pictures this display line carries: a room is atomic,
+                        // so it lands whole on one display line, and which line is
+                        // decided by where its source starts.
+                        let line_rooms: Vec<(usize, usize, u32)> = row_paint
+                            .rooms
+                            .iter()
+                            .filter(|(start, _, _)| *start >= dl.start && *start < dl.end)
+                            .copied()
+                            .collect();
+                        let inline_images: Vec<(usize, image::ImagePaint)> = inline_pictures
+                            .get(dl.row)
+                            .map(|pictures| {
+                                pictures
+                                    .iter()
+                                    .filter(|(range, _)| {
+                                        range.start >= dl.start && range.start < dl.end
+                                    })
+                                    .map(|(range, picture)| (range.start, picture.clone()))
+                                    .collect()
+                            })
+                            .unwrap_or_default();
                         // A table row is painted as a grid, which decides what of
                         // the row to draw, so it gets the raw row and applies the
                         // hidden ranges itself cell by cell. An image row has no
@@ -690,10 +763,11 @@ impl Render for MarkdownEditor {
                                 map: PieceMap::identity(dl.start, dl.end),
                             }
                         } else {
-                            LineLayout::build(
+                            LineLayout::build_with_rooms(
                                 self.note.buffer.borrow().text(),
                                 &line_pieces,
                                 &line_subs,
+                                &line_rooms,
                             )
                         };
 
@@ -809,11 +883,19 @@ impl Render for MarkdownEditor {
                                 mark
                             });
                         // An embedded image makes its display line as tall as the
-                        // picture; every other line follows its text size.
+                        // picture; every other line follows its text size. A picture
+                        // inside a line's text grows the line the same way, so the
+                        // room it was measured into has somewhere to stand.
                         let height = image
                             .as_ref()
                             .map(|image| f32::from(image.height))
-                            .unwrap_or_else(|| theme::line_height(dl.size));
+                            .unwrap_or_else(|| theme::line_height(dl.size))
+                            .max(
+                                inline_images
+                                    .iter()
+                                    .map(|(_, picture)| f32::from(picture.height))
+                                    .fold(0., f32::max),
+                            );
                         let editor = cx.entity();
                         // A row a queued proposal would take away: struck through, in
                         // the palette's red, with the hunk's bar down its left edge.
@@ -880,6 +962,7 @@ impl Render for MarkdownEditor {
                                 callout_mark,
                                 table,
                                 image,
+                                inline_images,
                                 char_width,
                                 palette: Rc::clone(&self.palette),
                                 fold,

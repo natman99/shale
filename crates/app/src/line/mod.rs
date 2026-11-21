@@ -318,6 +318,11 @@ pub(crate) struct LineElement {
     /// Set when this row is drawn as an embedded image instead of as text: the
     /// picture and the rectangle it fits in, which is also the line's height.
     pub(crate) image: Option<ImagePaint>,
+    /// Pictures sitting inside this line's text, each with the buffer byte its
+    /// source starts at: the form a picture imported from another editor arrives
+    /// in. The line's text holds a room of blank where each source is hidden, and
+    /// the picture is drawn over it.
+    pub(crate) inline_images: Vec<(usize, ImagePaint)>,
     /// The width of one character cell, which turns the grid's character
     /// geometry into pixels.
     pub(crate) char_width: Pixels,
@@ -1066,6 +1071,32 @@ impl Element for LineElement {
                 cx,
             ) {
                 tracing::warn!(row = self.row, "failed to paint line background: {err:#}");
+            }
+
+            // A picture sitting inside a line's text is drawn over the room its
+            // source left: the room was measured into the line, so the text after
+            // the picture already stands past it. Under the glyphs, so a rounding
+            // mismatch between the room and the picture costs a pixel of the
+            // picture's edge and never a letter.
+            for (at, picture) in self.inline_images.iter() {
+                let x = line.x_for_index(self.map.index_for_offset(*at));
+                let image_bounds = Bounds::from_corners(
+                    gpui::point(bounds.left() + x, bounds.top()),
+                    gpui::point(
+                        bounds.left() + x + picture.width,
+                        bounds.top() + picture.height,
+                    ),
+                );
+                if let Err(err) = window.paint_image(
+                    bounds,
+                    image_bounds,
+                    Corners::all(px(0.)),
+                    picture.image.clone(),
+                    0,
+                    false,
+                ) {
+                    tracing::warn!(row = self.row, "failed to paint embedded image: {err:#}");
+                }
             }
 
             if let Err(err) = line.paint(

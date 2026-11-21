@@ -2021,6 +2021,17 @@ impl MarkdownEditor {
             .collect()
     }
 
+    /// Where each painted display line sits: the y of its box. Two lines' heights
+    /// can agree while the space between them grows, which is what an embedded
+    /// picture does to the line it sits in.
+    #[cfg(test)]
+    pub fn painted_origins(&self) -> Vec<Pixels> {
+        self.hit_lines
+            .iter()
+            .map(|hit| hit.bounds.origin.y)
+            .collect()
+    }
+
     /// How much of each display line's colour survived the dimming system: 1.0
     /// is the palette's own, less is that colour pulled toward the background.
     /// This is how the focus-mode tests see what the frame actually drew.
@@ -2423,7 +2434,11 @@ impl MarkdownEditor {
     /// it, and the quotes the frame draws curly. The wrap model and the paint both
     /// read this, and they have to agree exactly or the cursor and the glyphs come
     /// apart.
-    fn row_paint(&self, hidden: &[Vec<(usize, usize)>]) -> Vec<RowPaint> {
+    fn row_paint(
+        &self,
+        hidden: &[Vec<(usize, usize)>],
+        rooms: &[Vec<(usize, usize, u32)>],
+    ) -> Vec<RowPaint> {
         let subs = self.row_quote_subs();
         self.row_pieces(hidden)
             .into_iter()
@@ -2431,6 +2446,7 @@ impl MarkdownEditor {
             .map(|(row, pieces)| RowPaint {
                 pieces,
                 subs: subs.get(row).cloned().unwrap_or_default(),
+                rooms: rooms.get(row).cloned().unwrap_or_default(),
             })
             .collect()
     }

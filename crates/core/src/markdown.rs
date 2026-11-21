@@ -263,54 +263,120 @@ pub struct ImageEmbed {
 /// The image a whole line embeds, if the line is nothing but one: `![[att.png]]`
 /// (Obsidian's embed) or `![alt](path)` (markdown image syntax).
 ///
-/// A line with any other text on it is not an image line. That is deliberate:
-/// the editor hands the entire display line over to the picture, so a row that
-/// mixes text and image would put the paint and the wrap model out of step.
+/// A line with any other text on it is not an image line — [`image_embeds_in_line`]
+/// is the question that allows text around it. The editor still treats a whole-line
+/// embed as its own display line, because a row that is nothing but a picture has no
+/// text to keep in step with.
 pub fn line_image_embed(line: &str) -> Option<ImageEmbed> {
     let trimmed = line.trim();
-    let (inner, size) = wiki_embed_target(trimmed).or_else(|| markdown_image_target(trimmed))?;
-    let (width, height) = size.map(parse_size).unwrap_or((None, None));
-    // A heading anchor names a section of a note, not part of an image.
-    let target = inner.split('#').next().unwrap_or(inner).trim().to_string();
-    if target.is_empty() {
+    let (end, inner, size) = embed_at(trimmed, 0)?;
+    // Anything left over is text on the same row, which makes this not an image line.
+    if end != trimmed.len() {
         return None;
     }
-    Some(ImageEmbed {
+    let embed = embed_of(inner, size);
+    // An empty target is not an image: `![[ ]]` is a mistake, not a picture.
+    if embed.target.is_empty() {
+        return None;
+    }
+    Some(embed)
+}
+
+/// Every image embed in a line, with the byte range each one occupies: the same
+/// two forms [`line_image_embed`] reads, anywhere in the line, with the text around
+/// them left alone. This is what lets a picture imported from another editor sit in
+/// the middle of a sentence and still be drawn.
+pub fn image_embeds_in_line(line: &str) -> Vec<(std::ops::Range<usize>, ImageEmbed)> {
+    let mut out = Vec::new();
+    let bytes = line.as_bytes();
+    let mut at = 0usize;
+    while at < bytes.len() {
+        if bytes[at] != b'!' {
+            at += 1;
+            continue;
+        }
+        let Some((end, inner, size)) = embed_at(line, at) else {
+            at += 1;
+            continue;
+        };
+        let embed = embed_of(inner, size);
+        if embed.target.is_empty() {
+            at += 1;
+            continue;
+        }
+        out.push((at..end, embed));
+        at = end;
+    }
+    out
+}
+
+/// The embed starting at `at`: where it ends, its inner text, and its size suffix.
+///
+/// A heading anchor (`![[note#section]]`) is not part of an image's name, and an
+/// empty target is not an image at all; both are left for the caller to drop rather
+/// than answered with a half-parsed target.
+fn embed_at(line: &str, at: usize) -> Option<(usize, &str, Option<&str>)> {
+    let rest = line.get(at..)?;
+    if let Some(after) = rest.strip_prefix("![[") {
+        let close = find(after, "]]")?;
+        let inner = &after[..close];
+        // An aliased link is not an image, and a nested bracket is a mistake.
+        if inner.contains('[') || inner.contains(']') {
+            return None;
+        }
+        let parts = inner.split('|');
+        // The size is the last part that reads as one; a part that does not is the
+        // alias, and an alias is not allowed to be the size just because it is last.
+        let size = parts.rev().find(|p| is_size(p));
+        Some((at + 3 + close + 2, inner, size))
+    } else if let Some(after) = rest.strip_prefix("![") {
+        let close = find(after, ")")?;
+        let inner = &after[..close];
+        let (alt, dest) = inner.split_once("](")?;
+        // An alt text may not contain brackets, and a second `)` means the form was
+        // not a plain image after all.
+        if alt.contains('[') || alt.contains(']') || dest.contains(')') {
+            return None;
+        }
+        let mut parts = dest.split_whitespace();
+        let path = parts.next()?;
+        Some((at + 2 + close + 1, path, parts.next()))
+    } else {
+        None
+    }
+}
+
+/// The target and size an embed's inner text carries, in either form.
+fn embed_of(inner: &str, size: Option<&str>) -> ImageEmbed {
+    let (width, height) = size.map(parse_size).unwrap_or((None, None));
+    // The target is the first part: whatever follows a `|` is an alias or a size.
+    // A heading anchor names a section of a note, not part of an image.
+    let head = inner.split('|').next().unwrap_or(inner);
+    let target = head.split('#').next().unwrap_or(head).trim().to_string();
+    ImageEmbed {
         target,
         width,
         height,
-    })
-}
-
-/// The Obsidian embed form, `![[att.png]]` or `![[att.png|300]]`: the target and
-/// its size suffix, which may be an alias instead of a size.
-fn wiki_embed_target(trimmed: &str) -> Option<(&str, Option<&str>)> {
-    let rest = trimmed.strip_prefix("![[")?;
-    let inner = rest.strip_suffix("]]")?;
-    // An aliased link is not an image, and a nested bracket is a mistake.
-    if inner.contains('[') || inner.contains(']') {
-        return None;
-    }
-    match inner.split_once('|') {
-        Some((target, size)) => Some((target, Some(size))),
-        None => Some((inner, None)),
     }
 }
 
-/// The markdown image form, `![alt](path)`: the path and whatever follows it,
-/// which may be `=300x200`, a quoted title, or nothing.
-fn markdown_image_target(trimmed: &str) -> Option<(&str, Option<&str>)> {
-    let rest = trimmed.strip_prefix("![")?;
-    let inner = rest.strip_suffix(')')?;
-    let (alt, dest) = inner.split_once("](")?;
-    // An alt text may not contain brackets, and a second `)` means the form was
-    // not a plain image after all.
-    if alt.contains('[') || alt.contains(']') || dest.contains(')') {
+/// The byte offset of `needle` in `haystack`, or None. Byte offsets, because the
+/// caller is walking a line by byte to find embeds.
+fn find(haystack: &str, needle: &str) -> Option<usize> {
+    let bytes = haystack.as_bytes();
+    let want = needle.as_bytes();
+    if want.is_empty() || bytes.len() < want.len() {
         return None;
     }
-    let mut parts = dest.split_whitespace();
-    let path = parts.next()?;
-    Some((path, parts.next()))
+    (0..=bytes.len() - want.len()).find(|&i| &bytes[i..i + want.len()] == want)
+}
+
+/// Whether a suffix part is a size (`300`, `300x200`, `=300x200`) rather than an
+/// alias. What decides the parse of `![[x.png|a|b]]`, so it is the same rule
+/// [`parse_size`] applies, stated as a question rather than a conversion.
+fn is_size(part: &str) -> bool {
+    let (width, height) = parse_size(part);
+    width.is_some() || height.is_some()
 }
 
 /// Obsidian's image size suffix: `300` (width) or `300x200`.
@@ -455,6 +521,62 @@ mod tests {
         let embed = line_image_embed("![[diagram.png|the diagram]]").unwrap();
         assert_eq!(embed.target, "diagram.png");
         assert_eq!((embed.width, embed.height), (None, None));
+
+        // An alias and a size together (Obsidian's `|alt|300`): the size is the
+        // part that reads as one, wherever it sits, and the alias is not a size
+        // just because it came last.
+        let embed = line_image_embed("![[diagram.png|the diagram|300]]").unwrap();
+        assert_eq!(embed.target, "diagram.png");
+        assert_eq!((embed.width, embed.height), (Some(300.), None));
+
+        let embed = line_image_embed("![[diagram.png|300|the diagram]]").unwrap();
+        assert_eq!((embed.width, embed.height), (Some(300.), None));
+
+        let embed = line_image_embed("![[diagram.png|the|diagram|300x200]]").unwrap();
+        assert_eq!(embed.target, "diagram.png");
+        assert_eq!((embed.width, embed.height), (Some(300.), Some(200.)));
+
+        // Two parts that both read as sizes: the last one wins, so the size the
+        // reader wrote nearest the end is the one the picture gets.
+        let embed = line_image_embed("![[diagram.png|300|200]]").unwrap();
+        assert_eq!((embed.width, embed.height), (Some(200.), None));
+    }
+
+    /// An embed in the middle of a sentence is still an embed: the finder names the
+    /// bytes it occupies, so the paint can hide exactly those and no others.
+    #[test]
+    fn an_embed_inside_a_line_is_found_with_its_bytes() {
+        let line = "see ![[map.png]] below";
+        let found = image_embeds_in_line(line);
+        assert_eq!(found.len(), 1);
+        assert_eq!(&line[found[0].0.clone()], "![[map.png]]");
+        assert_eq!(found[0].1.target, "map.png");
+
+        // Both forms, and more than one per line, in the order they sit in.
+        let line = "a ![alt](x.png) b ![[y.png|200]] c";
+        let found = image_embeds_in_line(line);
+        assert_eq!(
+            found
+                .iter()
+                .map(|(_, e)| e.target.as_str())
+                .collect::<Vec<_>>(),
+            vec!["x.png", "y.png"]
+        );
+        assert_eq!(found[1].1.width, Some(200.));
+
+        // A picture flush against its sentence, with no space to lean on.
+        let line = "diagram:![[a.png]]end";
+        let found = image_embeds_in_line(line);
+        assert_eq!(&line[found[0].0.clone()], "![[a.png]]");
+
+        // A plain link is not an embed, and an unclosed embed is not a picture:
+        // the scan walks past both without claiming their bytes.
+        assert!(image_embeds_in_line("see [[note]] here").is_empty());
+        assert!(image_embeds_in_line("see ![[unclosed here").is_empty());
+        assert!(
+            image_embeds_in_line("a ![[b.png]] and ![[c.png]]").len() == 2,
+            "two embeds on one row are two pictures"
+        );
     }
 
     /// The name a rename is allowed to change: the last path component of the

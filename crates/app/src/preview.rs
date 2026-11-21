@@ -30,6 +30,10 @@ struct Piece {
     /// The character to draw for this run instead of the note's own text. Only a
     /// substituted character has one, and it is always a run of exactly one byte.
     glyph: Option<char>,
+    /// Columns of blank painted in place of a range the note holds but the view
+    /// will not show: the room an embedded picture takes, so the text after it
+    /// keeps its place and the picture is drawn over the space. Zero means none.
+    room: u32,
 }
 
 impl Piece {
@@ -95,6 +99,7 @@ impl PieceMap {
                 buf: (start, end),
                 painted: (0, end - start),
                 glyph: None,
+                room: 0,
             }],
         }
     }
@@ -107,10 +112,60 @@ impl PieceMap {
     /// Substitutions outside a piece's range, and any that fall inside a hidden
     /// marker, are simply not painted, so they need no special case here.
     pub(crate) fn with_substitutions(pieces: &[(usize, usize)], subs: &[(usize, char)]) -> Self {
+        Self::build(
+            &pieces
+                .iter()
+                .map(|&(start, end)| (start, end, 0u32))
+                .collect::<Vec<_>>(),
+            subs,
+        )
+    }
+
+    /// The same, with picture rooms inserted in the gaps. A room is
+    /// `(note start, note end, columns)`: bytes the view hides and the space they
+    /// are replaced with, so the text after an embedded picture keeps its place and
+    /// the picture is drawn over the space. A click inside the room answers with a
+    /// byte of the embed's source, which is what puts the caret there and shows the
+    /// source (ruling 13).
+    pub(crate) fn with_rooms(
+        pieces: &[(usize, usize)],
+        subs: &[(usize, char)],
+        rooms: &[(usize, usize, u32)],
+    ) -> Self {
+        if rooms.is_empty() {
+            return Self::with_substitutions(pieces, subs);
+        }
+        // One walk over the note, taking pieces and rooms in offset order: a room
+        // sits in the gap where its embed's source is hidden.
+        let mut spans: Vec<(usize, usize, u32)> = Vec::with_capacity(pieces.len() + rooms.len());
+        let (mut pi, mut ri) = (0usize, 0usize);
+        while pi < pieces.len() || ri < rooms.len() {
+            if ri < rooms.len() && (pi >= pieces.len() || rooms[ri].0 <= pieces[pi].0) {
+                spans.push((rooms[ri].0, rooms[ri].1, rooms[ri].2));
+                ri += 1;
+            } else {
+                spans.push((pieces[pi].0, pieces[pi].1, 0));
+                pi += 1;
+            }
+        }
+        Self::build(&spans, subs)
+    }
+
+    fn build(spans: &[(usize, usize, u32)], subs: &[(usize, char)]) -> Self {
         let mut out: Vec<Piece> = Vec::new();
         let mut painted = 0usize;
-        for &(start, end) in pieces {
+        for &(start, end, room) in spans {
             if end <= start {
+                continue;
+            }
+            if room > 0 {
+                out.push(Piece {
+                    buf: (start, end),
+                    painted: (painted, painted + room as usize),
+                    glyph: None,
+                    room,
+                });
+                painted += room as usize;
                 continue;
             }
             let mut at = start;
@@ -131,6 +186,7 @@ impl PieceMap {
                         buf: (at, offset),
                         painted: (painted, painted + (offset - at)),
                         glyph: None,
+                        room: 0,
                     });
                     painted += offset - at;
                 }
@@ -138,6 +194,7 @@ impl PieceMap {
                     buf: (offset, offset + 1),
                     painted: (painted, painted + glyph.len_utf8()),
                     glyph: Some(glyph),
+                    room: 0,
                 });
                 painted += glyph.len_utf8();
                 at = offset + 1;
@@ -147,6 +204,7 @@ impl PieceMap {
                     buf: (at, end),
                     painted: (painted, painted + (end - at)),
                     glyph: None,
+                    room: 0,
                 });
                 painted += end - at;
             }
@@ -172,6 +230,11 @@ impl PieceMap {
         for piece in &self.pieces {
             match piece.glyph {
                 Some(glyph) => out.push(glyph),
+                None if piece.room > 0 => {
+                    for _ in 0..piece.room {
+                        out.push(' ');
+                    }
+                }
                 None => out.push_str(&text[piece.buf.0 - base..piece.buf.1 - base]),
             }
         }
@@ -193,6 +256,20 @@ impl PieceMap {
             if piece.painted.1 <= a || piece.painted.0 >= b {
                 continue;
             }
+            if piece.room > 0 {
+                // A picture's room is atomic like a substituted glyph: a wrap that
+                // lands inside it keeps the whole room, because half a picture's
+                // space on one display line and half on the next would put the
+                // paint and the wrap model out of step.
+                out.push(Piece {
+                    buf: piece.buf,
+                    painted: (painted, painted + (piece.painted.1 - piece.painted.0)),
+                    glyph: None,
+                    room: piece.room,
+                });
+                painted += piece.painted.1 - piece.painted.0;
+                continue;
+            }
             match piece.glyph {
                 Some(glyph) => {
                     let len = piece.painted.1 - piece.painted.0;
@@ -200,6 +277,7 @@ impl PieceMap {
                         buf: piece.buf,
                         painted: (painted, painted + len),
                         glyph: Some(glyph),
+                        room: piece.room,
                     });
                     painted += len;
                 }
@@ -211,6 +289,7 @@ impl PieceMap {
                         buf: (piece.buf.0 + shift, piece.buf.0 + (hi - piece.painted.0)),
                         painted: (painted, painted + (hi - lo)),
                         glyph: None,
+                        room: 0,
                     });
                     painted += hi - lo;
                 }
@@ -338,10 +417,24 @@ pub(crate) struct LineLayout {
 
 impl LineLayout {
     /// The painted text for `pieces` of `text`, with `subs` drawn in place of the
-    /// characters they name, and the map from it back to the note. With one piece
-    /// and no substitutions this is the whole display line unchanged.
+    /// characters they name, and the map from it back to the note: a line with no
+    /// picture's room in it, which is what the mapping tests are about. A frame
+    /// always goes through `build_with_rooms`.
+    #[cfg(test)]
     pub(crate) fn build(text: &str, pieces: &[(usize, usize)], subs: &[(usize, char)]) -> Self {
-        let map = PieceMap::with_substitutions(pieces, subs);
+        Self::build_with_rooms(text, pieces, subs, &[])
+    }
+
+    /// The same, with the rooms embedded pictures take: `(note start, note end,
+    /// columns)` for each embed whose source the view hides, so the text after a
+    /// picture keeps its place and the picture is drawn over the space.
+    pub(crate) fn build_with_rooms(
+        text: &str,
+        pieces: &[(usize, usize)],
+        subs: &[(usize, char)],
+        rooms: &[(usize, usize, u32)],
+    ) -> Self {
+        let map = PieceMap::with_rooms(pieces, subs, rooms);
         let painted = map.painted_text(text);
         LineLayout {
             text: painted.into(),
@@ -504,6 +597,33 @@ mod tests {
         assert_eq!(l.map.index_for_offset(6), 8);
         assert_eq!(l.map.offset_for_index(8), 6);
         assert_eq!(l.map.offset_for_index(10), 8);
+    }
+
+    /// A picture's room: the embed's bytes are hidden and the space they are
+    /// replaced with still belongs to the embed, so the text after the picture
+    /// keeps its place and a click inside the picture lands on the source.
+    #[test]
+    fn a_picture_takes_room_in_the_line_it_sits_in() {
+        let line = "a ![[x.png]] b";
+        // The embed is bytes 2..12; the pieces are what is left of the line.
+        let map = PieceMap::with_rooms(&[(0, 2), (12, 14)], &[], &[(2, 12, 4)]);
+        assert_eq!(map.painted_text(line), "a      b");
+        // The room starts where the embed started.
+        assert_eq!(map.index_for_offset(2), 2);
+        // A click anywhere in the room answers with a byte of the embed, which is
+        // what puts the caret in the source and shows it (ruling 13).
+        for index in 2..6 {
+            assert!(
+                (2..12).contains(&map.offset_for_index(index)),
+                "index {index} is inside the picture"
+            );
+        }
+        // The text after the picture is after the room, not under it.
+        assert_eq!(map.index_for_offset(13), 7);
+        // A wrap that lands inside the room keeps the whole room: half a picture's
+        // space on one display line and half on the next would put the paint and
+        // the wrap model out of step.
+        assert_eq!(map.slice(0, 3).painted_text(line), "a     ");
     }
 
     #[test]

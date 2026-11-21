@@ -25,7 +25,7 @@ use super::*;
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n a picture as far as this test is concerned";
 
 /// Put a picture on the clipboard the way another program would.
-fn put_picture(cx: &mut VisualTestContext, format: ImageFormat, bytes: &[u8]) {
+pub(crate) fn put_picture(cx: &mut VisualTestContext, format: ImageFormat, bytes: &[u8]) {
     cx.write_to_clipboard(ClipboardItem {
         entries: vec![ClipboardEntry::Image(Image {
             format,
@@ -37,7 +37,7 @@ fn put_picture(cx: &mut VisualTestContext, format: ImageFormat, bytes: &[u8]) {
 
 /// What the vault's attachment folder holds, vault-relative. Read off the disk,
 /// so the test cannot pass by asking the object that made the claim.
-fn attached(dir: &std::path::Path) -> Vec<String> {
+pub(crate) fn attached(dir: &std::path::Path) -> Vec<String> {
     let mut found: Vec<String> = std::fs::read_dir(dir.join("attachments"))
         .ok()
         .into_iter()
@@ -53,7 +53,7 @@ fn attached(dir: &std::path::Path) -> Vec<String> {
 /// Open the note in the window. `workspace` gives a window over a vault, not a
 /// window with a note on screen — and a paste into whatever happens to be on
 /// screen is not a paste into the note the test is about.
-fn open_note(window: &WindowHandle<Workspace>, cx: &mut TestAppContext, name: &str) {
+pub(crate) fn open_note(window: &WindowHandle<Workspace>, cx: &mut TestAppContext, name: &str) {
     window
         .update(cx, |ws, _window, cx| {
             ws.open_note(&std::path::PathBuf::from(name), cx)

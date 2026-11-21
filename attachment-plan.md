@@ -93,6 +93,29 @@ with the drop, not the active pane), the caret chooses **where in it**, because 
 is the only position a note has. A file Shale cannot draw is skipped by count out loud; a
 read-only note refuses the whole drop. 4 more app tests, 7 falsifications all RED.
 
+**M4 shipped 2026-11-21** (`core/markdown.rs`, `preview.rs`, `image.rs`,
+`editor/render.rs`, `line/mod.rs`): one embed parser (`embed_at`) now answers both
+questions — "is this row nothing but an embed" and "where in this row does an embed sit,
+and what bytes does it cover" — and the size suffix survives an alias: the target is the
+first `|` part, the last size part wins, and an alias is never read as a size. An embed
+inside a sentence hides its source and paints the picture over a **room**: blank columns
+measured from the picture's width, recorded on the piece that replaces the embed's bytes,
+so the wrap model and the paint agree about how much ground the picture holds. The room is
+atomic like a curly quote — a wrap that lands inside it keeps the whole room — and a click
+inside it answers with a byte of the embed, which is what brings the source back under the
+caret (ruling 13). The line grows to the picture's height. 2 paint tests, 6 falsifications
+all RED.
+
+Three things that cost time and are worth keeping. The hidden ranges a row is cut from are
+walked **in order** and the walk stops at the first range already passed, so an embed
+appended after the `![[` and `]]` markers live preview already hides is walked straight
+past and its source left painted: sorted in with them. A test's tell for "the picture
+arrived" is the picture's **name** being gone, not its `![[` markers — preview hides the
+markers on its own, so a frame before the decode passes a marker-shaped assertion. And
+gpui reports a decoded image in **device** pixels: the editor's own units are logical, so
+the room is `width / scale_factor`, and a test that compares against the file's numbers
+without dividing fails on a HiDPI display.
+
 Two things that cost time and are worth keeping: gpui refuses a hit test for a window
 whose **last input was the keyboard** (`Hitbox::is_hovered`), so a pointer-driven test has
 to `simulate_mouse_move` before it dispatches anything — which is also why a real drag

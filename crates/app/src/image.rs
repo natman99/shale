@@ -42,31 +42,64 @@ pub(crate) struct ImagePaint {
     pub(crate) height: Pixels,
 }
 
-/// The image each buffer row embeds, indexed by row: `Some` for a row that is
-/// nothing but an embed whose target resolves to a file in the vault.
+/// The pictures one buffer row holds, and where they sit.
 ///
-/// Whether the row is *drawn* as an image is the caller's decision — live
-/// preview keeps the source visible on the row the cursor is editing.
-pub(crate) fn plans_by_row(
+/// `whole` is the row that is nothing but an embed: the editor hands the entire
+/// display line over to that picture. `inline` are the embeds sitting inside a
+/// row's text — the form a picture imported from another editor arrives in — each
+/// with the buffer bytes its source occupies, which is what the paint hides and
+/// the room replaces.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct RowImages {
+    /// The picture the whole row is drawn as, when the row is nothing but an embed.
+    pub(crate) whole: Option<ImagePlan>,
+    /// Each embed inside the row's text, in the order they sit, with the buffer
+    /// bytes of its source.
+    pub(crate) inline: Vec<(std::ops::Range<usize>, ImagePlan)>,
+}
+
+/// Every picture in the note, indexed by row: the whole-row case and the inline
+/// case, resolved against the vault's attachment list in one pass.
+pub(crate) fn images_by_row(
     text: &str,
     vault: &Vault,
     attachments: &[VaultEntry],
-) -> Vec<Option<ImagePlan>> {
+) -> Vec<RowImages> {
     // One table build for the whole note. `Vault::resolve_attachment` is the
     // single-link convenience, and it builds the lookup tables on every call;
     // this runs on every editor render, so paying per embed line would be
     // paying per line times the whole attachment list.
     let resolver = LinkResolver::new(attachments);
+    let mut at = 0usize;
     text.split('\n')
         .map(|line| {
-            shale_core::markdown::line_image_embed(line).and_then(|embed| {
-                let entry = resolver.resolve_attachment(&embed.target)?;
-                Some(ImagePlan {
-                    path: vault.root().join(&entry.path),
-                    width: embed.width,
-                    height: embed.height,
-                })
-            })
+            let start = at;
+            at += line.len() + 1;
+            let mut row = RowImages::default();
+            if let Some(embed) = shale_core::markdown::line_image_embed(line) {
+                row.whole = resolver
+                    .resolve_attachment(&embed.target)
+                    .map(|entry| ImagePlan {
+                        path: vault.root().join(&entry.path),
+                        width: embed.width,
+                        height: embed.height,
+                    });
+                return row;
+            }
+            for (range, embed) in shale_core::markdown::image_embeds_in_line(line) {
+                let Some(entry) = resolver.resolve_attachment(&embed.target) else {
+                    continue;
+                };
+                row.inline.push((
+                    (start + range.start)..(start + range.end),
+                    ImagePlan {
+                        path: vault.root().join(&entry.path),
+                        width: embed.width,
+                        height: embed.height,
+                    },
+                ));
+            }
+            row
         })
         .collect()
 }
@@ -180,6 +213,41 @@ mod tests {
         );
     }
 
+    /// A picture that arrives in the form another editor writes — an embed in the
+    /// middle of a sentence — is found with the bytes its source occupies, which is
+    /// what the paint hides and the room replaces.
+    #[test]
+    fn an_embed_inside_a_sentence_is_found_with_its_bytes() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        std::fs::create_dir_all(dir.path().join("attachments"))?;
+        std::fs::write(dir.path().join("attachments/map.png"), "not really a png")?;
+        let vault = Vault::open(dir.path())?;
+        let attachments = vault.list_attachments()?;
+
+        let text = "the keep, seen from the wall: ![[map.png]] and back again\n";
+        let rows = images_by_row(text, &vault, &attachments);
+        assert!(
+            rows[0].whole.is_none(),
+            "the row is not nothing but a picture"
+        );
+        assert_eq!(rows[0].inline.len(), 1, "one picture inside the text");
+        let (range, plan) = &rows[0].inline[0];
+        assert_eq!(&text[range.clone()], "![[map.png]]");
+        assert_eq!(plan.path, vault.root().join("attachments/map.png"));
+        // The bytes are buffer offsets, not line offsets: the second row's embed
+        // counts the first row's length.
+        let text = "one\ntwo ![[map.png]]\n";
+        let rows = images_by_row(text, &vault, &attachments);
+        let (range, _) = &rows[1].inline[0];
+        assert_eq!(&text[range.clone()], "![[map.png]]");
+        // The form capture writes is a vault-relative path rather than a bare
+        // name: the same file, named the way the note knows it.
+        let text = "x ![[attachments/map.png]] y";
+        let rows = images_by_row(text, &vault, &attachments);
+        assert_eq!(rows[0].inline.len(), 1, "a path-form embed resolves too");
+        Ok(())
+    }
+
     #[test]
     fn an_embed_resolves_to_a_file_in_the_vault() -> anyhow::Result<()> {
         let dir = tempfile::tempdir()?;
@@ -189,18 +257,29 @@ mod tests {
         let attachments = vault.list_attachments()?;
 
         let text = "intro\n![[diagram.png]]\n![[missing.png]]\ntext ![[diagram.png]]\n";
-        let plans = plans_by_row(text, &vault, &attachments);
-        assert_eq!(plans.len(), 5, "one entry per buffer row");
-        assert!(plans[0].is_none(), "ordinary text");
+        let rows = images_by_row(text, &vault, &attachments);
+        assert_eq!(rows.len(), 5, "one entry per buffer row");
+        assert!(
+            rows[0].whole.is_none() && rows[0].inline.is_empty(),
+            "ordinary text"
+        );
         assert_eq!(
-            plans[1].as_ref().unwrap().path,
+            rows[1].whole.as_ref().unwrap().path,
             vault.root().join("assets/Diagram.png"),
             "a bare file name resolves anywhere in the vault"
         );
-        assert!(plans[2].is_none(), "an embed that names no file stays text");
         assert!(
-            plans[3].is_none(),
-            "an embed with other text on its row stays text too"
+            rows[2].whole.is_none() && rows[2].inline.is_empty(),
+            "an embed that names no file stays text"
+        );
+        assert!(
+            rows[3].whole.is_none(),
+            "a row with other text on it is not drawn as a whole picture"
+        );
+        assert_eq!(
+            rows[3].inline.len(),
+            1,
+            "...and its embed is drawn inside the row's text instead"
         );
         Ok(())
     }

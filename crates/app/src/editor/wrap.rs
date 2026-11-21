@@ -91,6 +91,11 @@ pub(super) struct RowPaint {
     pub(super) pieces: Vec<(usize, usize)>,
     /// The quotes drawn as curly ones, as `(note offset, glyph)` in note order.
     pub(super) subs: Vec<(usize, char)>,
+    /// The rooms embedded pictures take, as `(note start, note end, columns)`:
+    /// bytes the row hides and the space they are replaced with. The wrap model
+    /// measures them, which is what stops the text after a picture from being
+    /// broken somewhere the picture is standing.
+    pub(super) rooms: Vec<(usize, usize, u32)>,
 }
 
 impl MarkdownEditor {
@@ -421,7 +426,7 @@ impl MarkdownEditor {
             // bytes — is what changed.
             let row_style = rows.get(row).copied().unwrap_or_default();
             let widx = wrapper_index(row_style);
-            let map = PieceMap::with_substitutions(&row_paint.pieces, &row_paint.subs);
+            let map = PieceMap::with_rooms(&row_paint.pieces, &row_paint.subs, &row_paint.rooms);
             let visible = map.painted_text(self.note.buffer.borrow().text());
             let cached_row = cached.as_ref().and_then(|rows| rows.get(row));
             let reused = cached_row.is_some_and(|cached| {
