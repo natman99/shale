@@ -1719,6 +1719,10 @@ edges, query nodes, MCP canvas tools) is P6.10.
   config) → insert `![[name]]`. The embed *renderer* exists (`line_image_embed`); the
   capture half does not. Two known renderer leftovers ride along: an embed inside a
   paragraph is not drawn as a picture, and a `|alias` suffix reads as "no size".
+  **M1–M4 shipped 2026-11-19→21** (`attachment-plan.md`): the seam, the paste, the drop,
+  and both leftovers — an embed inside a sentence now paints the picture over a *room* of
+  blank columns, and an alias keeps the size. Open: **M5**, the `[attachments]` config
+  keys, `docs/`, and the graph's attachment nodes.
 - **P4.13 Sidebar — outline, links, tags, properties** (brainstorm ✅). **Added by the
   audit; reshaped by the sidebar round of 2026-11-11 from "an outline pane" into a strip
   that answers four questions about one note.** A fixed strip on the **right**, opposite
