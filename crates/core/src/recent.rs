@@ -159,6 +159,11 @@ mod tests {
     fn dir(name: &str) -> PathBuf {
         let base =
             std::env::temp_dir().join(format!("shale-recent-{}-{}", name, std::process::id()));
+        // Cleared first: a test that saves and then reads leaves its files behind,
+        // and a runner that reuses process ids (wine's test binaries all come back
+        // as the same pid) would otherwise start every later run with the previous
+        // run's memory in place.
+        let _ = fs::remove_dir_all(&base);
         fs::create_dir_all(&base).unwrap();
         base
     }
