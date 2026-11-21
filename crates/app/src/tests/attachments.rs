@@ -15,7 +15,7 @@
 
 use std::time::Duration;
 
-use gpui::{ClipboardEntry, ClipboardItem, ClipboardString, Image, ImageFormat};
+use gpui::{ClipboardEntry, ClipboardItem, ClipboardString, Image, ImageFormat, InputEvent};
 
 use super::*;
 
@@ -308,4 +308,181 @@ fn an_empty_clipboard_pastes_nothing(cx: &mut TestAppContext) {
         note_text(&window, cx),
         std::fs::read_to_string(dir.path().join("Note.md")).unwrap()
     );
+}
+
+/// Carry files onto the note and let go, the way a file manager would: the window
+/// is told they entered, then that they were dropped. The point is well inside the
+/// note's column — clear of the tree panel on the left and the tab bar above it.
+fn drop_on_note(cx: &mut VisualTestContext, paths: &[std::path::PathBuf]) {
+    // Parked first: a drop is placed by hit-testing what the window last painted,
+    // so a keystroke whose redraw has not happened yet leaves the pointer over
+    // nothing.
+    cx.run_until_parked();
+    drop_on_note_at(cx, paths, (600., 400.));
+}
+
+fn drop_on_note_at(cx: &mut VisualTestContext, paths: &[std::path::PathBuf], at: (f32, f32)) {
+    let position = gpui::point(gpui::px(at.0), gpui::px(at.1));
+    let carry = |paths: &[std::path::PathBuf]| gpui::ExternalPaths(paths.iter().cloned().collect());
+    // A pointer move first: gpui refuses a hit test for a window whose last input
+    // was the keyboard, and a drag from a file manager always arrives with the
+    // pointer already moving.
+    cx.simulate_mouse_move(
+        position,
+        gpui::MouseButton::Left,
+        gpui::Modifiers::default(),
+    );
+    cx.run_until_parked();
+
+    // The window and the app, not the workspace entity: dispatching an input event
+    // re-enters the workspace's own update, and gpui refuses that as a borrow.
+    cx.update(|window, cx| {
+        window.dispatch_event(
+            gpui::FileDropEvent::Entered {
+                position,
+                paths: carry(paths),
+            }
+            .to_platform_input(),
+            cx,
+        );
+        window.dispatch_event(
+            gpui::FileDropEvent::Submit { position }.to_platform_input(),
+            cx,
+        );
+    });
+    cx.run_until_parked();
+}
+
+/// A picture written down the road and dragged onto the note is captured by the
+/// same rule a pasted one is — same folder, same name shape — and the note asks
+/// for it. The pointer chose which note; the caret decides the line.
+#[gpui::test]
+fn a_picture_dropped_on_the_note_is_attached(cx: &mut TestAppContext) {
+    let (dir, window) = workspace(cx, &["Note.md"]);
+    open_note(&window, cx, "Note.md");
+    let cx = &mut VisualTestContext::from_window(window.into(), cx);
+
+    let outside = tempfile::tempdir().unwrap();
+    let src = outside.path().join("map-of-the-keep.png");
+    std::fs::write(&src, PNG).unwrap();
+    drop_on_note(cx, &[src]);
+
+    let landed = attached(dir.path());
+    assert_eq!(
+        landed.len(),
+        1,
+        "the dropped picture is in the vault's attachment folder: {landed:?}"
+    );
+    assert!(
+        landed[0].contains("map-of-the-keep"),
+        "the file keeps the name its reader gave it: {landed:?}"
+    );
+    assert!(
+        note_text(&window, cx).contains(&format!("![[{}]]", landed[0])),
+        "the note asks for the file it just took: {:?}",
+        note_text(&window, cx)
+    );
+    assert_eq!(status(&window, cx), format!("attached {}", landed[0]));
+}
+
+/// A file the note cannot draw is skipped out loud. The reader dropped it on
+/// purpose, and a status line that says nothing reads as a successful drop.
+#[gpui::test]
+fn a_file_the_note_cannot_draw_is_skipped_out_loud(cx: &mut TestAppContext) {
+    let (dir, window) = workspace(cx, &["Note.md"]);
+    open_note(&window, cx, "Note.md");
+    let cx = &mut VisualTestContext::from_window(window.into(), cx);
+
+    let outside = tempfile::tempdir().unwrap();
+    let src = outside.path().join("spreadsheet.csv");
+    std::fs::write(&src, b"a,b,c").unwrap();
+    drop_on_note(cx, &[src]);
+
+    assert!(
+        attached(dir.path()).is_empty(),
+        "nothing was filed for a file Shale cannot draw"
+    );
+    assert!(
+        !note_text(&window, cx).contains("![["),
+        "the note did not ask for a file it cannot show"
+    );
+    let said = status(&window, cx);
+    assert!(
+        said.contains("skipped 1 file"),
+        "the skip is said, not swallowed: {said:?}"
+    );
+}
+
+/// A drop belongs to the pane the pointer was over, not the pane that happens to
+/// have the keyboard: in a split, the left half taking a picture is the left
+/// half's note that gains the embed.
+#[gpui::test]
+fn a_drop_lands_in_the_pane_under_the_pointer(cx: &mut TestAppContext) {
+    let (dir, window) = workspace(cx, &["Left.md", "Right.md"]);
+    window
+        .update(cx, |ws, _window, cx| {
+            ws.open_note(&std::path::PathBuf::from("Left.md"), cx)
+        })
+        .unwrap();
+    cx.run_until_parked();
+    let cx = &mut VisualTestContext::from_window(window.into(), cx);
+    cx.simulate_keystrokes("ctrl-w v");
+    cx.run_until_parked();
+    window
+        .update(cx, |ws, _window, cx| {
+            ws.open_note(&std::path::PathBuf::from("Right.md"), cx)
+        })
+        .unwrap();
+    cx.run_until_parked();
+
+    let outside = tempfile::tempdir().unwrap();
+    let src = outside.path().join("banner.png");
+    std::fs::write(&src, PNG).unwrap();
+    // The left pane, while the keyboard sits in the right one.
+    window
+        .update(cx, |ws, _window, cx| {
+            ws.attach_dropped(0, &[src], cx);
+        })
+        .unwrap();
+    cx.run_until_parked();
+
+    let landed = attached(dir.path());
+    assert_eq!(landed.len(), 1, "the picture was captured: {landed:?}");
+    let embed = format!("![[{}]]", landed[0]);
+    let in_left = window
+        .update(cx, |ws, _window, cx| ws.pane_buffer_text(0, cx))
+        .unwrap();
+    let in_right = window
+        .update(cx, |ws, _window, cx| ws.pane_buffer_text(1, cx))
+        .unwrap();
+    assert!(
+        in_left.contains(&embed),
+        "the left note took the drop: {in_left:?}"
+    );
+    assert!(
+        !in_right.contains(&embed),
+        "the right note did not: {in_right:?}"
+    );
+}
+
+/// A read-only note refuses a drop exactly as it refuses a paste: the file would
+/// be real, and the note would have no way to ask for it.
+#[gpui::test]
+fn a_read_only_note_takes_no_dropped_picture(cx: &mut TestAppContext) {
+    let (dir, window) = workspace(cx, &["Note.md"]);
+    open_note(&window, cx, "Note.md");
+    let cx = &mut VisualTestContext::from_window(window.into(), cx);
+
+    cx.simulate_keystrokes("space p");
+    let outside = tempfile::tempdir().unwrap();
+    let src = outside.path().join("keep-map.png");
+    std::fs::write(&src, PNG).unwrap();
+    drop_on_note(cx, &[src]);
+
+    assert!(
+        attached(dir.path()).is_empty(),
+        "the file was not written behind the read-only note's back"
+    );
+    let said = status(&window, cx);
+    assert!(said.contains("read-only"), "{said}");
 }

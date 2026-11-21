@@ -85,6 +85,22 @@ so. 9 app tests, 9 falsifications all RED. One hook added for testability:
 `MarkdownEditor::attachment_paths` (which files the view can resolve an embed against) —
 without it, "the window refreshed the file list" has no observable consequence.
 
+**M3 shipped 2026-11-21** (`workspace/attachments.rs`, `workspace/render.rs`): a file
+dragged from outside onto a note's surface is captured by the same rule a pasted
+picture is — `attachments/`, timestamp-plus-original name — and the note gains its
+embed below the caret. The pointer chooses **which note** (the pane's own index travels
+with the drop, not the active pane), the caret chooses **where in it**, because the caret
+is the only position a note has. A file Shale cannot draw is skipped by count out loud; a
+read-only note refuses the whole drop. 4 more app tests, 7 falsifications all RED.
+
+Two things that cost time and are worth keeping: gpui refuses a hit test for a window
+whose **last input was the keyboard** (`Hitbox::is_hovered`), so a pointer-driven test has
+to `simulate_mouse_move` before it dispatches anything — which is also why a real drag
+works, since the pointer is already moving. And a file drop is delivered as a `MouseUp`
+carrying the active drag payload, so a test dispatches `FileDropEvent::Entered` then
+`Submit` through `cx.update(|window, cx| window.dispatch_event(..))` — going through the
+workspace entity instead re-enters its own update and gpui refuses the borrow.
+
 - **M1 — the seam.** `core`: a capture function that takes bytes, a suggested name and the
   config, and returns the vault-relative path it wrote, without knowing anything about
   clipboards or windows. Unit tests + falsifications (a name that collides, bytes that are

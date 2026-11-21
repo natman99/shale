@@ -108,6 +108,16 @@ impl Workspace {
         let after = self.vault.signature().unwrap_or_default();
         self.apply_disk_changes(after, cx);
     }
+    /// The note text one pane is holding, whether or not that pane has the
+    /// keyboard: how a test checks which pane a drop reached.
+    #[cfg(test)]
+    pub(crate) fn pane_buffer_text<C: gpui::AppContext>(&self, pix: usize, cx: &C) -> String {
+        self.panes[pix]
+            .active_tab()
+            .editor()
+            .map(|editor| editor.read_with(cx, |editor, _cx| editor.text()))
+            .unwrap_or_default()
+    }
     /// The open note's text as the editor holds it, and whether that text is
     /// ahead of the disk: how a test checks what a disk change did to a note.
     #[cfg(test)]

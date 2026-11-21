@@ -639,37 +639,41 @@ impl MarkdownEditor {
             image.format.extension(),
             when,
         ) {
-            Ok(rel) => {
-                let embed = shale_core::attachments::embed_text(&rel);
-                // The embed goes on a line of its own, because the renderer draws
-                // a picture for a line that *is* an embed — inline would leave the
-                // reader looking at brackets where a picture should be. It goes on
-                // the line **below** the caret rather than cutting the caret's
-                // sentence in half, and an empty line under the caret is taken
-                // outright instead of being doubled.
-                let (offset, text) = {
-                    let buffer = self.buffer.borrow();
-                    let (row, _) = buffer.row_col(buffer.cursor());
-                    let (start, end) = (buffer.line_start(row), buffer.line_end(row));
-                    if start == end {
-                        (start, embed.clone())
-                    } else {
-                        (end, format!("\n{embed}"))
-                    }
-                };
-                let before = self.buffer.borrow().change_id();
-                self.buffer
-                    .borrow_mut()
-                    .insert_at(&self.slot, offset, &text);
-                // Same rule as a text paste: a refused insert is not an edit, and
-                // replaying it with `.` would be a second paste that did nothing.
-                if self.buffer.borrow().change_id() != before {
-                    self.insert_edit(&text, cx);
-                }
-                cx.emit(EditorEvent::AttachmentCaptured { path: rel });
-            }
+            Ok(rel) => self.attach_embed(rel, cx),
             Err(err) => self.refuse_paste(&format!("{err:#}"), cx),
         }
+    }
+
+    /// The note asks for a file the vault already owns: the embed goes in below the
+    /// caret and the window is told, so the file list and the status line follow.
+    ///
+    /// A line of its own, because the renderer draws a picture for a line that *is*
+    /// an embed — inline would leave the reader looking at brackets where a picture
+    /// should be. Below the caret rather than through it, because a drop should not
+    /// cut a reader's sentence in half; an empty line under the caret is taken
+    /// outright instead of being doubled.
+    pub(crate) fn attach_embed(&mut self, rel: std::path::PathBuf, cx: &mut Context<Self>) {
+        let embed = shale_core::attachments::embed_text(&rel);
+        let (offset, text) = {
+            let buffer = self.buffer.borrow();
+            let (row, _) = buffer.row_col(buffer.cursor());
+            let (start, end) = (buffer.line_start(row), buffer.line_end(row));
+            if start == end {
+                (start, embed.clone())
+            } else {
+                (end, format!("\n{embed}"))
+            }
+        };
+        let before = self.buffer.borrow().change_id();
+        self.buffer
+            .borrow_mut()
+            .insert_at(&self.slot, offset, &text);
+        // Same rule as a text paste: a refused insert is not an edit, and
+        // replaying it with `.` would be a second paste that did nothing.
+        if self.buffer.borrow().change_id() != before {
+            self.insert_edit(&text, cx);
+        }
+        cx.emit(EditorEvent::AttachmentCaptured { path: rel });
     }
 
     fn refuse_paste(&mut self, reason: &str, cx: &mut Context<Self>) {

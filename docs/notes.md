@@ -93,12 +93,13 @@ moving, and they answer different questions:
 
 A third way a file arrives is the drag from **outside** the vault: drop it on the tree
 and it is copied in, into whichever folder the pointer let go over (see
-[keys.md](keys.md)). Only a markdown note or an image is taken — `png`, `jpg`, `jpeg`,
-`gif`, `webp`, `svg`, `bmp` — and nothing that is already there is overwritten: a taken
-name is refused by name, because dropping the same screenshot in twice is ordinary and
-quietly replacing the note the author has been embedding is not. A file that already
-lives in the vault is refused as well; inside the vault, files **move**, and a move takes
-the links with it.
+[keys.md](keys.md)). Dropped on a note's own surface instead, the same file becomes
+an attachment that note asks for — see *Pictures* below. Only a markdown note or an
+image is taken — `png`, `jpg`, `jpeg`, `gif`, `webp`, `svg`, `bmp` — and nothing that
+is already there is overwritten: a taken name is refused by name, because dropping
+the same screenshot in twice is ordinary and quietly replacing the note the author
+has been embedding is not. A file that already lives in the vault is refused as well;
+inside the vault, files **move**, and a move takes the links with it.
 
 Both rewrite the links that point at the old path: a link that spells the folder the
 note left follows it, and a link that spells no folder stays exactly as written,
@@ -282,8 +283,16 @@ A format Shale cannot draw is refused rather than filed away: the status line sa
 what was refused and nothing is written. A read-only note is refused the same way,
 because the file would be real and the note would have no way to ask for it.
 
-The other half is not built yet: a picture dragged onto a note, and an embed in the
-middle of a sentence rather than on a line of its own.
+A picture dragged from a file manager onto the note's own surface is captured by the
+same rule — same folder, same name — and the note gains its embed below the caret.
+Where the pointer lands decides which note takes it, so in a split window the left
+half taking a picture is the left half's note. Dropping the same file in the file
+tree instead files it in a folder and asks nothing of any note: the tree answers
+"where does this live", the note answers "this note wants it".
+
+What is not built yet is an embed in the middle of a sentence: a captured picture
+always gets a line to itself, because that is the line the renderer draws as a
+picture.
 
 ## Finding things
 

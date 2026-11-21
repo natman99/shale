@@ -374,6 +374,9 @@ impl Workspace {
             TabContent::Note { editor, .. } => Some(editor.clone().into_any_element()),
             TabContent::Graph(view) => Some(view.clone().into_any_element()),
         };
+        // The pointer's own colour, for the moment files are being carried over
+        // this note: the same fill a tree row wears under a drag.
+        let hover_bg = self.palette.ui_hover_bg;
         div()
             .flex()
             .flex_col()
@@ -434,6 +437,21 @@ impl Workspace {
                             this.pointer_moved(event.position, window, cx);
                         }),
                     )
+                    // A file dropped on the note is asked for by the note: it is
+                    // captured into the vault and embedded below the caret, rather
+                    // than filed into a folder the way a drop on the tree files it.
+                    // The pane's index travels with the drop, so a drop on the left
+                    // half of a split belongs to the left half and not to whichever
+                    // pane happens to have the keyboard.
+                    .on_drop::<ExternalPaths>(cx.listener(
+                        move |this, paths: &ExternalPaths, _window, cx| {
+                            this.attach_dropped(pix, paths.paths(), cx);
+                        },
+                    ))
+                    // The note fills with the pointer's own colour while the files are
+                    // over it: the reader is told which note will take them before the
+                    // button lets go, the same way a tree row says it will.
+                    .drag_over::<ExternalPaths>(move |s, _, _, _| s.bg(gpui::rgb(hover_bg)))
                     .child(
                         div()
                             .flex_1()
