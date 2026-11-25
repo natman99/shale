@@ -437,6 +437,20 @@ impl Workspace {
                             this.pointer_moved(event.position, window, cx);
                         }),
                     )
+                    // A click anywhere on this pane's surface takes the pane. gpui has
+                    // already moved the keyboard to whatever was clicked by the time this
+                    // runs — the editor's focus handle is tracked for exactly that — but
+                    // which pane the *frame* is acting on is a separate number, and `:w`,
+                    // `:q`, a split and the tab bar all read that one. Setting it here is
+                    // the other half of the same click: without it the caret lands in the
+                    // note under the pointer while the commands keep acting on whichever
+                    // note had the keyboard before.
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _: &gpui::MouseDownEvent, _window, cx| {
+                            this.click_pane(pix, cx);
+                        }),
+                    )
                     // A file dropped on the note is asked for by the note: it is
                     // captured into the vault and embedded below the caret, rather
                     // than filed into a folder the way a drop on the tree files it.
@@ -471,9 +485,20 @@ impl Workspace {
                                         .top_8()
                                         .left(crate::style::GUTTER)
                                         .occlude()
-                                        .on_mouse_down(MouseButton::Left, |_, _, cx| {
-                                            cx.stop_propagation();
-                                        })
+                                        .on_mouse_down(
+                                            MouseButton::Left,
+                                            cx.listener(
+                                                move |this, _: &gpui::MouseDownEvent, _window, cx| {
+                                                    // The block swallows the click so its rows answer
+                                                    // rather than the empty editor underneath — but the
+                                                    // pane under the pointer still takes the pane, so a
+                                                    // click here moves the keyboard and the frame
+                                                    // together like a click on the note itself.
+                                                    this.click_pane(pix, cx);
+                                                    cx.stop_propagation();
+                                                },
+                                            ),
+                                        )
                                         .child(self.start_block(pix, cx)),
                                 )
                             }),

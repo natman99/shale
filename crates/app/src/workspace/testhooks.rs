@@ -7,6 +7,7 @@
 //! sees its parent's private fields, so they ask for what they need directly.
 
 use super::bar::{mode_label, save_indicator, word_badge};
+use super::tabs::TabContent;
 use super::*;
 use shale_core::vault::rel_text;
 
@@ -718,6 +719,29 @@ impl Workspace {
         use gpui::Focusable as _;
         self.editor()
             .is_some_and(|editor| editor.read(cx).focus_handle(cx).is_focused(window))
+    }
+    /// Which pane's tab actually holds the window's keyboard, or `None` when the
+    /// keyboard is outside every pane (the tree, a panel, nowhere).
+    ///
+    /// This is the half of the pair the other accessor cannot see: `active_pane_ix`
+    /// is which pane the *frame* is acting on, and every pane-scoped command — `:w`,
+    /// `:q`, a split, the tab bar — reads that one. If the two disagree, the caret is
+    /// in one note and the commands land in another.
+    #[cfg(test)]
+    pub(crate) fn focused_pane_ix(
+        &self,
+        window: &mut gpui::Window,
+        cx: &gpui::App,
+    ) -> Option<usize> {
+        use gpui::Focusable as _;
+        (0..self.panes.len()).find(|pix| {
+            self.panes[*pix].tabs.iter().any(|tab| match &tab.content {
+                TabContent::Note { editor, .. } => {
+                    editor.read(cx).focus_handle(cx).is_focused(window)
+                }
+                TabContent::Graph(view) => view.read(cx).focus_target().is_focused(window),
+            })
+        })
     }
     /// The graph tab's camera as `(zoom, pan)`, for the tests that check what a wheel,
     /// a drag or an arrow did to it. `None` while the view is still framing the whole

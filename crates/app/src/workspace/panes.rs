@@ -390,6 +390,34 @@ impl Workspace {
         cx.notify();
     }
 
+    /// A click inside a pane's body takes the pane.
+    ///
+    /// gpui moves the keyboard to whatever was clicked by itself — the editor's focus
+    /// handle is tracked for exactly that — but which pane the *frame* is acting on is a
+    /// separate number, and every pane-scoped thing reads that one: `:w`, `:q`, a split,
+    /// the tab bar, the status line. Setting it here is what keeps the caret and the
+    /// commands in the same note; without it a click leaves the keyboard in the pane the
+    /// pointer hit and the frame pointing at whichever pane had the keyboard before.
+    ///
+    /// The keyboard is re-aimed at the pane's tab on screen only when the pane changed.
+    /// A click inside the pane already in hand is gpui's business alone: aiming at the
+    /// tab would take the keyboard off whatever inside the pane the pointer actually
+    /// found, such as a graph's search box.
+    ///
+    /// The aim is *owed* rather than paid here, the same debt a tab change owes. That is
+    /// not a mannerism: a click that lands on the pane's padding — the air around the
+    /// note, where nothing is focusable — blurs whatever held the keyboard, and the blur
+    /// is part of the click, while the frame's turn comes after it. A keyboard aimed at
+    /// during the click is therefore the one thing that cannot survive it.
+    pub(crate) fn click_pane(&mut self, pix: usize, cx: &mut Context<Self>) {
+        if self.active_pane == pix {
+            return;
+        }
+        self.active_pane = pix;
+        self.focus_stale = true;
+        cx.notify();
+    }
+
     /// Step focus to the neighbouring pane in a direction, geometrically like
     /// vim: the tree lays the panes out, and the neighbour is the leaf on the
     /// far side in that direction that overlaps on the cross axis, nearest

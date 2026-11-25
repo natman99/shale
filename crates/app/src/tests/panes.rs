@@ -962,3 +962,103 @@ fn q_closes_the_pane_when_it_is_the_last_tab(cx: &mut TestAppContext) {
     assert_eq!(panes(&window, &mut cx), 1, "its last tab closed the pane");
     assert_eq!(pane_tabs(&window, &mut cx, 0), vec!["a.md"]);
 }
+
+// --- Clicking a pane -----------------------------------------------------------
+
+/// A click inside a pane's body takes that pane: the keyboard moves to the note under
+/// the pointer, and the frame's idea of which pane is in hand has to follow with it.
+/// They used to split apart — gpui focuses whatever was clicked, but nothing told the
+/// frame — so the caret sat in the note under the pointer while `:w`, `:q`, a split and
+/// the tab bar kept acting on whichever note had the keyboard before.
+#[gpui::test]
+fn a_click_in_a_pane_takes_that_pane(cx: &mut TestAppContext) {
+    let (_dir, window, mut cx) = two_notes(cx);
+    cx.simulate_keystrokes("ctrl-w v");
+    show(&mut cx, &window, "b.md");
+    cx.simulate_keystrokes("ctrl-w h");
+    // Draw the setup's frames: a split and a tab change each owe the keyboard a frame,
+    // and the click has to be the only thing left that can move it.
+    repaint(&mut cx);
+    assert_eq!(active(&window, &mut cx), 0, "the keyboard walked left");
+    assert_eq!(
+        window
+            .update(&mut cx, |ws, window, cx| ws.focused_pane_ix(window, cx))
+            .unwrap(),
+        Some(0),
+        "and the keyboard is in the left pane to start with"
+    );
+
+    // gpui answers a click by hit-testing where the pointer is, so the pointer has to
+    // travel to the point before the click does.
+    let (top, bottom, left) = window
+        .update(&mut cx, |ws, _window, cx| ws.pane_hit_box(1, cx))
+        .unwrap()
+        .expect("the right pane painted a line");
+    let point = gpui::point(left + px(10.), (top + bottom) / 2.);
+    cx.simulate_mouse_move(point, None, gpui::Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_click(point, gpui::Modifiers::default());
+    repaint(&mut cx);
+
+    let focused = window
+        .update(&mut cx, |ws, window, cx| ws.focused_pane_ix(window, cx))
+        .unwrap();
+    assert_eq!(focused, Some(1), "the clicked note holds the keyboard");
+    assert_eq!(
+        active(&window, &mut cx),
+        1,
+        "and the clicked pane is the one the frame acts on"
+    );
+}
+
+/// The dead space counts too. A pane's surface is not only its text: the air around
+/// the note belongs to the pane, and nothing focusable is out there, so gpui leaves
+/// the keyboard where it was. Taking the pane therefore has to carry the keyboard with
+/// it — otherwise the frame moves to the clicked pane and the keys stay behind, which
+/// is the same desync arriving by the other door.
+#[gpui::test]
+fn a_click_in_a_panes_padding_takes_the_keyboard_with_it(cx: &mut TestAppContext) {
+    let (_dir, window, mut cx) = two_notes(cx);
+    cx.simulate_keystrokes("ctrl-w v");
+    show(&mut cx, &window, "b.md");
+    cx.simulate_keystrokes("ctrl-w h");
+    // Draw the setup's frames: a split and a tab change each owe the keyboard a frame,
+    // and the click has to be the only thing left that can move it.
+    repaint(&mut cx);
+    assert_eq!(active(&window, &mut cx), 0, "the keyboard walked left");
+    assert_eq!(
+        window
+            .update(&mut cx, |ws, window, cx| ws.focused_pane_ix(window, cx))
+            .unwrap(),
+        Some(0),
+        "and the keyboard is in the left pane to start with"
+    );
+
+    let (top, bottom, left) = window
+        .update(&mut cx, |ws, _window, cx| ws.pane_hit_box(1, cx))
+        .unwrap()
+        .expect("the right pane painted a line");
+    // Above the first line: inside the pane's own padding, off the editor.
+    let point = gpui::point(left + px(10.), top - px(6.));
+    let _ = bottom;
+    cx.simulate_mouse_move(point, None, gpui::Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_click(point, gpui::Modifiers::default());
+    // The keyboard is owed to the next frame, so the frame has to be drawn: a bare
+    // `run_until_parked` parks before the debt is paid.
+    repaint(&mut cx);
+
+    assert_eq!(
+        active(&window, &mut cx),
+        1,
+        "the clicked pane is the one the frame acts on"
+    );
+    let focused = window
+        .update(&mut cx, |ws, window, cx| ws.focused_pane_ix(window, cx))
+        .unwrap();
+    assert_eq!(
+        focused,
+        Some(1),
+        "and the keyboard came with it, though nothing focusable was clicked"
+    );
+}
