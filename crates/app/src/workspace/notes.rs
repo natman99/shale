@@ -415,13 +415,15 @@ impl Workspace {
     /// note holds unwritten edits is a tab that is somebody's home too. The view count
     /// is P4.17's doing: `ctrl-t` puts a second tab on one buffer, so turning *that* tab
     /// into another note is safe — the edits are still named on the bar — and only the
-    /// last view of them is load-bearing. A fresh or clean tab is neither, which is what
-    /// keeps `:e`, the split-with-buffer door and the session restore reading one tab
-    /// instead of stacking them up. A **pinned** tab (P4.13a) is a third reason, and it
-    /// belongs to jumps alone (`Load`): the user asked in so many words that a jump not
-    /// take this tab, and that ask outlives whether the tab happens to be dirty when the
-    /// jump arrives. A door that asks for the note already on screen
-    /// never gets here: every one of them asks [`Workspace::tab_for_path_anywhere`]
+    /// last view of them is load-bearing. A tab whose text has **no file yet** is always
+    /// the last view of it — nothing outside that tab holds a line nobody has named — so
+    /// its dirt counts on its own, with no view to count. A fresh or clean tab is
+    /// neither, which is what keeps `:e`, the split-with-buffer door and the session
+    /// restore reading one tab instead of stacking them up. A **pinned** tab (P4.13a)
+    /// is a third reason, and it belongs to jumps alone (`Load`): the user asked in so
+    /// many words that a jump not take this tab, and that ask outlives whether the tab
+    /// happens to be dirty when the jump arrives. A door that asks for the note already
+    /// on screen never gets here: every one of them asks [`Workspace::tab_for_path_anywhere`]
     /// first and goes to the tab it finds.
     fn load_target(&mut self, why: Load, cx: &mut Context<Self>) -> usize {
         let index = self.note_tab(cx);
@@ -439,7 +441,7 @@ impl Workspace {
             || (dirty
                 && leaving
                     .as_ref()
-                    .is_some_and(|here| self.views_of(here) <= 1));
+                    .map_or(true, |here| self.views_of(here) <= 1));
         if holding_its_own {
             self.add_tab(cx)
         } else {

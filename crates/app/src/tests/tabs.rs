@@ -275,6 +275,39 @@ fn a_jump_out_of_an_unsaved_note_opens_a_new_tab(cx: &mut TestAppContext) {
     );
 }
 
+/// The same rule for a tab whose text has **no file**. A thought typed into a blank tab
+/// is held nowhere else — no path, so no registry entry, no dot anyone can act on — so a
+/// jump that lands on that tab opens a tab of its own instead of reading the arriving
+/// note over the thought. The probe that found this typed a line into a blank tab,
+/// followed a link, and got an empty buffer back.
+#[gpui::test]
+fn a_jump_does_not_read_over_a_tab_whose_text_has_no_file(cx: &mut TestAppContext) {
+    let (_dir, window) = vault_with(cx, &[("b.md", "second\n")]);
+    let mut cx = VisualTestContext::from_window(window.into(), cx);
+    cx.simulate_keystrokes("i");
+    cx.simulate_input("a thought worth keeping");
+    show(&mut cx, &window, "b.md");
+
+    assert_eq!(
+        tabs(&window, &mut cx),
+        vec![("—".into(), true), ("b.md".into(), false)],
+        "the blank tab keeps its tab and its dot"
+    );
+    assert_eq!(
+        marker(&window, &mut cx),
+        1,
+        "and the jump went where it was asked"
+    );
+
+    repaint(&mut cx);
+    cx.simulate_keystrokes("g T");
+    assert_eq!(
+        buffer(&window, &mut cx),
+        "a thought worth keeping",
+        "and walking back finds the thought, not an empty tab"
+    );
+}
+
 /// Asking for the note that is already on screen is a reload, not a jump: it stays in
 /// its own tab even with edits in it, because the tab and the buffer are the same pair
 /// and there is nothing to move. Without this the rule would answer `:e` on a dirty
