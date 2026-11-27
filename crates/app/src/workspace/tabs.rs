@@ -10,10 +10,11 @@
 //!
 //! **A tab is a note, and opening a note that is already open goes to its tab.**
 //! That is Obsidian's rule, and it is what stops following three links from making
-//! three tabs. New tabs come from being asked for: `ctrl-t` / `:tabnew` on the note
-//! in hand, or a middle click on a tab's `×`… which closes it. Two tabs may hold the
-//! same note — that is the "read the top of this note while I edit the bottom of it"
-//! case, and it is why the tab's identity is an id rather than its path.
+//! three tabs. New tabs come from being asked for: `ctrl-t` for a blank one,
+//! `:tabnew` / `:tabedit` for the note in hand, or a middle click on a tab's `×`…
+//! which closes it. Two tabs may hold the same note — that is the "read the top of
+//! this note while I edit the bottom of it" case, and it is why the tab's identity is
+//! an id rather than its path.
 //!
 //! **There is always at least one tab.** Closing the last one leaves an empty tab
 //! (no path, no text) rather than an empty window, which is what a window on an empty
@@ -32,7 +33,7 @@ use std::rc::Rc;
 use gpui::{Context, Entity, Focusable, SharedString, Subscription, Task, Window, prelude::*};
 use shale_core::vault::rel_text;
 
-use crate::acts::{PinTab, TabClose, TabNew, TabNext, TabOnly, TabPrev};
+use crate::acts::{PinTab, TabBlank, TabClose, TabNew, TabNext, TabOnly, TabPrev};
 use crate::editor::{EditorEvent, MarkdownEditor, View};
 use crate::note::Note;
 
@@ -673,12 +674,13 @@ impl Workspace {
         editor.update(cx, |editor, cx| editor.set_note(Note::blank(), cx));
     }
 
-    /// `ctrl-t` / `:tabnew`: a new tab holding the note in hand. Two tabs on one note
-    /// is the point — the same note read twice, each with its own scroll, folds and
-    /// view mode. The text and the undo history are the note's, not the tab's (one
+    /// `:tabnew` / `:tabedit`: a new tab holding the note in hand. Two tabs on one
+    /// note is the point — the same note read twice, each with its own scroll, folds
+    /// and view mode. The text and the undo history are the note's, not the tab's (one
     /// file has one undo stack, and two copies of one file save over each other);
     /// the caret is the note's too for now, which is the one piece of per-tab state
-    /// this refactor leaves shared — see `note.rs`.
+    /// this refactor leaves shared — see `note.rs`. `ctrl-t` used to be this door;
+    /// it makes a blank tab now (roadmap P4.22).
     pub(super) fn tab_new(&mut self, _: &TabNew, window: &mut Window, cx: &mut Context<Self>) {
         let path = self.note();
         let index = self.add_tab(cx);
@@ -703,6 +705,19 @@ impl Workspace {
         self.say(format!("{} tabs", self.pane().tabs.len()), cx);
         // The keyboard comes here now rather than waiting for the next frame: this is
         // a keystroke the editor made, and the node it belongs to is the new tab's.
+        self.focus_active_tab(window, cx);
+        cx.notify();
+    }
+
+    /// `ctrl-t`: a new **blank** tab — no path, no text, the start block on screen.
+    /// It is the tab a window on an empty vault starts with, made on demand: the
+    /// reader is about to write a note that has no name yet, and the first line names
+    /// it when the note is written out (roadmap P4.22). The blank tab is not a second
+    /// kind of note: it is the same `path: None` tab the last `:tabclose` leaves
+    /// behind.
+    pub(super) fn tab_blank(&mut self, _: &TabBlank, window: &mut Window, cx: &mut Context<Self>) {
+        self.add_tab(cx);
+        self.say(format!("{} tabs", self.pane().tabs.len()), cx);
         self.focus_active_tab(window, cx);
         cx.notify();
     }

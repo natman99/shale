@@ -29,7 +29,7 @@ in hand. `docs/keys.md` is the human map of both halves.
 | `ctrl-o` | Jump back to the previous note | `JumpBack` | `jump.back` |
 | `ctrl-i` | Jump forward to the next note | `JumpForward` | `jump.forward` |
 | `ctrl-shift-f` | Search the vault | `SearchVault` | `vault.search` |
-| `ctrl-t` | Open this note in a new tab | `TabNew` | `tab.new` |
+| `ctrl-t` | New blank tab | `TabBlank` | `tab.blank` |
 | `ctrl-shift-p` | open the command palette | `CommandPalette` | — |
 | `ctrl-]` | step into the embed on this line | `EnterEmbed` | — |
 | `ctrl-w h` | hand the keyboard to the pane on the left | `WindowLeft` | `window.left` |

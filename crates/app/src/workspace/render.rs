@@ -956,6 +956,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::tab_next))
             .on_action(cx.listener(Self::tab_prev))
             .on_action(cx.listener(Self::tab_new))
+            .on_action(cx.listener(Self::tab_blank))
             .on_action(cx.listener(Self::tab_close))
             .on_action(cx.listener(Self::tab_only))
             .on_action(cx.listener(Self::toggle_tab_pin))

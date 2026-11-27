@@ -78,7 +78,8 @@ not lock the other tab out of editing it.
 
 | keys | what |
 | --- | --- |
-| `ctrl-t`, `:tabnew` | a new tab holding the note in hand: the same note read twice, one text and two views |
+| `ctrl-t` | a new **blank** tab: no note yet, the start block on screen |
+| `:tabnew`, `:tabedit` | a new tab holding the note in hand: the same note read twice, one text and two views |
 | `gt` / `gT`, `:tabnext` / `:tabprev` | walk the bar, wrapping |
 | `:tabclose`, `:tabonly`, `:tabmove <n>` | close, close the others, reorder |
 | `:pin` | stick this tab: a jump opens a new tab instead (the tab grows a `◆`) |
@@ -95,10 +96,12 @@ is exempt, because there is one per window and it stays where it is.
 
 **A jump never reads a note over unsaved work.** Following a link, a `:blocks` row, a
 search hit, a tree click or `ctrl-o` puts the note it arrived at in the tab on screen —
-unless that tab is the only view holding a note nobody has written yet. Then the arriving
-note takes a tab of its own and the unsaved one stays on the bar with its dot, because a
-tab is where unsaved work lives: the window's buffer for a note goes when the last view
-of it does. `ctrl-t`'s copy and `ctrl-w S`'s split count as views, so a note held twice
+unless that tab is the only view holding a note nobody has written yet, or is holding text
+that has no file at all (a blank tab someone has started typing in: nothing else has those
+characters). Then the arriving note takes a tab of its own and the unsaved one stays on
+the bar with its dot, because a tab is where unsaved work lives: the window's buffer for
+a note goes when the last view
+of it does. `:tabnew`'s copy and `ctrl-w S`'s split count as views, so a note held twice
 is safe to jump away from, and `ctrl-o` goes to the tab that already holds where it came
 from rather than adding a second one.
 
@@ -124,11 +127,12 @@ leaves a place to write: the tab becomes an empty note tab under the same id.
 
 ## A blank tab
 
-A tab with no file is a note being written, not an error state. It paints a **start
-block**: the vault's counts, its recent notes as clickable rows, and the doors as
-key-chips. The block steps aside the moment the tab starts being a note, in insert mode or
-once there is text in the buffer. A row names its own pane, so clicking a recent in a pane
-without the keyboard opens the note *there*.
+A tab with no file is a note being written, not an error state. A window on an empty vault
+starts with one, `ctrl-t` makes one on demand, and closing the last tab leaves one. It
+paints a **start block**: the vault's counts, its recent notes as clickable rows, and the
+doors as key-chips. The block steps aside the moment the tab starts being a note, in
+insert mode or once there is text in the buffer. A row names its own pane, so clicking a
+recent in a pane without the keyboard opens the note *there*.
 
 Saving it is covered in [notes.md](notes.md#naming-a-note): the first line names
 the note, and `:w <name>` names it by hand.

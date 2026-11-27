@@ -827,10 +827,22 @@ const ALL: &[Command] = &[
     // command line has vim's spellings. Only the ways to get a tab and lose one are
     // palette rows: `tab.next`/`tab.prev`/`tab.only` are things the user is already
     // doing with a key or a word, and a palette row for each would be noise.
+    // `ctrl-t` makes a blank tab (ruled 2026-11-27); the duplicate-the-note job stays
+    // on the command line's vim spellings, which is where a reader looking for it
+    // already is.
+    Command {
+        id: "tab.blank",
+        label: "New blank tab",
+        keys: "ctrl-t",
+        ex: &[],
+        args: "",
+        in_palette: true,
+        action: Some(|| Box::new(TabBlank)),
+    },
     Command {
         id: "tab.new",
         label: "Open this note in a new tab",
-        keys: "ctrl-t",
+        keys: "",
         ex: &["tabnew", "tabedit"],
         args: "",
         in_palette: true,

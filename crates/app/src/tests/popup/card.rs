@@ -424,7 +424,7 @@ fn the_card_shows_the_note_as_it_is_being_edited(cx: &mut TestAppContext) {
     // `repaint`, not `paint`: a new tab re-hooks the pointer's subscription on the next
     // frame, and only `repaint` runs what a frame queued.
     repaint(&mut cx);
-    cx.simulate_keystrokes("ctrl-t");
+    type_command("tabnew", &mut cx);
     repaint(&mut cx);
     cx.simulate_keystrokes("o gamma");
     cx.simulate_keystrokes("escape");

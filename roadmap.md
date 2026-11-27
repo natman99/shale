@@ -96,11 +96,12 @@ genuinely unbuilt — `ctrl-t` still duplicates the current note.
 read it was. Since it was written: **P4.12 is closed** (M5 landed 2026-11-27 — the
 `[attachments] folder` key, `docs/`, and the graph proof), and a startup bug is fixed on
 the way: a remembered vault that refuses — a lock that will not clear, a config that will
-not parse — now hands over to the vault picker instead of ending the run (EDGE-V20). What
-is left unstarted is the same two things: **`ctrl-t` scratch tabs**, whose 2026-11-13
-ruling exists only as a sentence in this file — the ruling text itself is nowhere in the
-repo, so the first commit owes it a numbered item and a written ruling — and the consumers
-P4.16 unblocked, the GM screen (P7.4) and canvas-as-saved-selection (P6.10).
+not parse — now hands over to the vault picker instead of ending the run (EDGE-V20). The
+scratch-tab ask came back the same day and was ruled differently, as **P4.22**: a prefilled
+name at the `ctrl-n` prompt — the file real from the first Enter — rather than a tab exempt
+from autosave, so the 2026-11-13 ruling is **superseded, never built**; the ruling text and
+the `ctrl-t` move are written up under that item below. What is left unstarted is what P4.16
+unblocked: the GM screen (P7.4) and canvas-as-saved-selection (P6.10).
 
 P4.0 closed on 2026-11-08 (the hover card was its last owed item; `![[query-name]]` waits
 on P4.3 and block refs on P4.9). **P4.3a's indexing half is closed:** M1 (the parser, the
@@ -2242,6 +2243,30 @@ edges, query nodes, MCP canvas tools) is P6.10.
   keymap and every page in `docs/`, a 40-character budget, and 19 reachability assertions
   against the palette's offered rows — the last because a rename that drops the typed noun
   does not fail a test, it makes a green test run a different command.
+
+- **P4.22 The new-note door: a name asked for, a note born named** — **ruled and shipped
+  2026-11-27**, superseding the `ctrl-t` scratch-tab ruling of 2026-11-13 — whose text
+  lived only as a sentence in this file, so the superseding ruling is written here rather
+  than left to be re-derived. The door is `ctrl-n` (and `n` in the tree): the prompt asks
+  for a name and **starts holding one the folder does not have** — `untitled 1`,
+  `untitled 2`, the first free in the folder the prompt is aimed at — with the suggestion
+  **selected**, so Enter alone makes the note and typing replaces it whole. The file is
+  born with its name as its first line (`# Idea\n`) and the caret lands on the line under
+  it in insert mode: the keystroke after the door is prose, not a motion. Because the file
+  exists from the first Enter, autosave, exits, the session file, the index and the agent's
+  live view need no exemption at all — the scratch tab's whole cost was those exemptions,
+  which is why it lost. Ruled with the user: **every note Shale creates gets its name as
+  line 1**, `gD` on a dead link included; a typed name that collides is still refused,
+  never suffixed (the derived `untitled N` is collision-free by construction, so it never
+  needs the `-2`); the note lands in `target_dir()` — the folder the tree points at, else
+  the note in hand's folder, else the vault root. **`ctrl-t` moves:** it makes a **blank**
+  tab now, the key readers of other apps already reach for, and `:tabnew`/`:tabedit` keep
+  putting the note in hand on a second tab. The blank tab is unchanged: still named by its
+  first line, still named silently by autosave. **Found on the way and fixed on its own
+  terms:** a jump read the arriving note over a tab whose text has no file and destroyed it
+  — a blank tab's typed first line was held nowhere else, because `load_target` counted
+  views of a path the tab did not have. A path-less dirty tab is now always the last view
+  of its text.
 
 **Exit criteria:** restore any note to any retained point; a `.shq` embedded in
 three notes renders live and refreshes on edit; tag rename rewrites every note

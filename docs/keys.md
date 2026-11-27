@@ -38,9 +38,9 @@ authority on ids and `:` spellings.
 | `ctrl-shift-r` | rename the selected note (rewrites the links to it) |
 | `ctrl-shift-m` | move the selected note to another folder (rewrites the links to it) |
 | `ctrl-shift-d` | delete the selected note |
-| `ctrl-n` | new note |
+| `ctrl-n` | new note: the name is asked for, prefilled with one the folder does not have |
 | `ctrl-shift-n` | new folder |
-| `ctrl-t` | new tab holding the note in hand |
+| `ctrl-t` | new blank tab (`:tabnew` puts the note in hand on a second tab) |
 | `ctrl-o` / `ctrl-i` | jump back / forward through the notes you came from |
 | mouse back / forward button | the same jump list, browser-style (quiet while a picker or prompt holds the keyboard) |
 | `ctrl-s` | save (`:w`) |

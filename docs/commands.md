@@ -72,7 +72,8 @@ as you would type it.
 | `review.reject` | Reject the pending hunk under the marker | `x in the sidebar` | — | — |
 | `review.open-note` | Open the note the pending hunk is about | `o in the sidebar` | — | — |
 | `review.collapse` | Collapse or expand the pending hunk under the marker | `za in the sidebar` | — | — |
-| `tab.new` | Open this note in a new tab | `ctrl-t` | `:tabnew`, `:tabedit` | — |
+| `tab.blank` | New blank tab | `ctrl-t` | — | — |
+| `tab.new` | Open this note in a new tab | — | `:tabnew`, `:tabedit` | — |
 | `tab.next` | Next tab | `gt` | `:tabnext`, `:tabn` | — |
 | `tab.prev` | Previous tab | `gT` | `:tabprev`, `:tabp` | — |
 | `tab.close-write` | Close this tab, saving first | `the tab's ×` | `:tabclose`, `:tabc` | — |

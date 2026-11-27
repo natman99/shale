@@ -90,7 +90,7 @@ fn two_tabs_of_one_note_are_one_buffer(cx: &mut TestAppContext) {
         .unwrap();
     cx.simulate_keystrokes("A");
     cx.simulate_input(" first");
-    cx.simulate_keystrokes("ctrl-t");
+    command_line("tabnew", &mut cx);
     // The tab that did not exist when the first edit was made already has it, and
     // adds its own on the end of the same text.
     cx.simulate_keystrokes("A");
@@ -123,7 +123,7 @@ fn preview_one_tab_does_not_lock_the_other_tab_of_the_same_note(cx: &mut TestApp
     window
         .update(&mut cx, |ws, _window, _cx| ws.set_autosave(false))
         .unwrap();
-    cx.simulate_keystrokes("ctrl-t");
+    command_line("tabnew", &mut cx);
     command_line("preview", &mut cx);
     // The reading view refuses the edit...
     cx.simulate_keystrokes("x");
@@ -148,14 +148,14 @@ fn preview_one_tab_does_not_lock_the_other_tab_of_the_same_note(cx: &mut TestApp
     );
 }
 
-/// `ctrl-t` puts the note in hand in a second tab, and the new tab is the one on
+/// `:tabnew` puts the note in hand in a second tab, and the new tab is the one on
 /// screen: two tabs on one note is the "read the top of this while I edit the bottom
 /// of it" case, and it is why a tab's identity is an id rather than its path.
 #[gpui::test]
-fn ctrl_t_opens_the_note_in_hand_again(cx: &mut TestAppContext) {
+fn tabnew_opens_the_note_in_hand_again(cx: &mut TestAppContext) {
     let (_dir, window, mut cx) = two_notes(cx);
     assert_eq!(tabs(&window, &mut cx), vec![("a.md".into(), false)]);
-    cx.simulate_keystrokes("ctrl-t");
+    command_line("tabnew", &mut cx);
     assert_eq!(
         tabs(&window, &mut cx),
         vec![("a.md".into(), false), ("a.md".into(), false)],
@@ -165,12 +165,47 @@ fn ctrl_t_opens_the_note_in_hand_again(cx: &mut TestAppContext) {
     assert_eq!(buffer(&window, &mut cx), "first\n", "loaded from disk");
 }
 
+/// `ctrl-t` makes a **blank** tab (ruled 2026-11-27): no path, no text, and the start
+/// block on screen — the tab a window on an empty vault starts with. The key used to
+/// duplicate the note in hand; `:tabnew` kept that, and the key moved to what readers
+/// of other apps already reach for.
+#[gpui::test]
+fn ctrl_t_makes_a_blank_tab(cx: &mut TestAppContext) {
+    let (_dir, window, mut cx) = two_notes(cx);
+    cx.simulate_keystrokes("ctrl-t");
+    assert_eq!(
+        tabs(&window, &mut cx),
+        vec![("a.md".into(), false), ("—".into(), false)],
+        "the new tab holds no note"
+    );
+    assert_eq!(marker(&window, &mut cx), 1, "and it is the one on screen");
+    assert_eq!(buffer(&window, &mut cx), "", "an empty buffer");
+    assert_eq!(
+        say(&window, &mut cx),
+        "2 tabs",
+        "and the bar said how many it has"
+    );
+
+    // Typing in it is the blank tab's own story: the first line names it on `:w`.
+    cx.simulate_keystrokes("i");
+    cx.simulate_input("A note named by its first line");
+    command_line("w", &mut cx);
+    assert_eq!(
+        tabs(&window, &mut cx),
+        vec![
+            ("a.md".into(), false),
+            ("A note named by its first line.md".into(), false)
+        ],
+        "and the blank tab became a note the way it always did"
+    );
+}
+
 /// `g t` and `g T` walk the tabs, wrapping, and the buffer that comes with them is the
 /// tab's own.
 #[gpui::test]
 fn g_t_and_g_capital_walk_the_tabs(cx: &mut TestAppContext) {
     let (_dir, window, mut cx) = two_notes(cx);
-    cx.simulate_keystrokes("ctrl-t");
+    command_line("tabnew", &mut cx);
     show(&mut cx, &window, "b.md");
     assert_eq!(
         tabs(&window, &mut cx),
@@ -199,7 +234,7 @@ fn a_tab_keeps_its_own_cursor_and_undo(cx: &mut TestAppContext) {
     cx.simulate_input(" typed");
     assert_eq!(buffer(&window, &mut cx), "first typed\n");
 
-    cx.simulate_keystrokes("ctrl-t");
+    command_line("tabnew", &mut cx);
     show(&mut cx, &window, "b.md");
     // The new tab is a different note with its own buffer, and its own undo stack:
     // `u` here has nothing to undo.
@@ -225,7 +260,7 @@ fn a_tab_keeps_its_own_cursor_and_undo(cx: &mut TestAppContext) {
 #[gpui::test]
 fn opening_an_open_note_finds_its_tab(cx: &mut TestAppContext) {
     let (_dir, window, mut cx) = two_notes(cx);
-    cx.simulate_keystrokes("ctrl-t");
+    command_line("tabnew", &mut cx);
     show(&mut cx, &window, "b.md");
     show(&mut cx, &window, "a.md");
     assert_eq!(
@@ -383,7 +418,7 @@ fn closing_the_last_tab_leaves_an_empty_one(cx: &mut TestAppContext) {
 #[gpui::test]
 fn tab_only_closes_the_rest(cx: &mut TestAppContext) {
     let (dir, window, mut cx) = two_notes(cx);
-    cx.simulate_keystrokes("ctrl-t");
+    command_line("tabnew", &mut cx);
     show(&mut cx, &window, "b.md");
     cx.simulate_keystrokes("A");
     cx.simulate_input(" saved");
@@ -423,7 +458,7 @@ fn quit_refuses_a_dirty_background_tab(cx: &mut TestAppContext) {
         .unwrap();
     cx.simulate_keystrokes("A");
     cx.simulate_input(" unsaved");
-    cx.simulate_keystrokes("ctrl-t");
+    command_line("tabnew", &mut cx);
     command_line("q", &mut cx);
     assert_eq!(
         tabs(&window, &mut cx),
@@ -459,7 +494,7 @@ fn wq_writes_every_tab_when_autosave_is_on(cx: &mut TestAppContext) {
     show(&mut cx, &window, "a.md");
     cx.simulate_keystrokes("A");
     cx.simulate_input(" saved");
-    cx.simulate_keystrokes("ctrl-t");
+    command_line("tabnew", &mut cx);
     command_line("wq", &mut cx);
     assert_eq!(
         std::fs::read_to_string(dir.path().join("a.md")).unwrap(),
@@ -483,7 +518,7 @@ fn a_tab_switch_does_not_cancel_another_tabs_write(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("A");
     cx.simulate_input(" saved");
     // Switch away before the countdown fires, then let it fire.
-    cx.simulate_keystrokes("ctrl-t");
+    command_line("tabnew", &mut cx);
     clock.pause(&mut cx, Duration::from_millis(2100));
     assert_eq!(
         std::fs::read_to_string(dir.path().join("a.md")).unwrap(),
@@ -509,7 +544,7 @@ fn a_blur_owes_every_tab(cx: &mut TestAppContext) {
     show(&mut cx, &window, "a.md");
     cx.simulate_keystrokes("A");
     cx.simulate_input(" one");
-    cx.simulate_keystrokes("ctrl-t");
+    command_line("tabnew", &mut cx);
     show(&mut cx, &window, "b.md");
     cx.simulate_keystrokes("A");
     cx.simulate_input(" two");
@@ -661,7 +696,7 @@ fn a_session_tab_whose_note_is_gone_is_dropped(cx: &mut TestAppContext) {
 #[gpui::test]
 fn tab_move_reorders_the_bar(cx: &mut TestAppContext) {
     let (_dir, window, mut cx) = two_notes(cx);
-    cx.simulate_keystrokes("ctrl-t");
+    command_line("tabnew", &mut cx);
     show(&mut cx, &window, "b.md");
     command_line("tabmove 1", &mut cx);
     assert_eq!(
@@ -937,7 +972,7 @@ fn q_force_closes_the_tab_and_leaves_the_file(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("A");
     cx.simulate_input(" unsaved");
     // A second tab of the same note, so closing one leaves the pane standing.
-    cx.simulate_keystrokes("ctrl-t");
+    command_line("tabnew", &mut cx);
     command_line("q!", &mut cx);
     assert_eq!(
         tabs(&window, &mut cx),
@@ -956,7 +991,7 @@ fn q_force_closes_the_tab_and_leaves_the_file(cx: &mut TestAppContext) {
 #[gpui::test]
 fn q_closes_a_clean_tab(cx: &mut TestAppContext) {
     let (_dir, window, mut cx) = two_notes(cx);
-    cx.simulate_keystrokes("ctrl-t");
+    command_line("tabnew", &mut cx);
     command_line("q", &mut cx);
     assert_eq!(tabs(&window, &mut cx), vec![("a.md".into(), false)]);
 }

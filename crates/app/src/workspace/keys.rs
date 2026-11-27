@@ -148,11 +148,13 @@ fn build() -> (Vec<KeyBinding>, Vec<KeymapRow>) {
         "ctrl-shift-f" => SearchVault,
         // The command palette is bound here; its wording waits below, because the
         // palette is the command list itself and so is not a row of it.
-        // A new tab holding the note in hand (roadmap P3.1). Obsidian's key for the
-        // same thing, and free here: vim's `ctrl-t` is the popup-stack jump, which
-        // Shale has no popup stack for. Tab *pages* stay outside the `ctrl-w` prefix,
-        // which belongs to the window commands a split view will want.
-        "ctrl-t" => TabNew,
+        // A new **blank** tab (ruled 2026-11-27): the key matches what the reader
+        // already expects from other apps, and the older job — putting the note in
+        // hand on a second tab — stays on `:tabnew`/`:tabedit`. Obsidian's key for
+        // the duplicate is free here anyway: vim's `ctrl-t` is the popup-stack jump,
+        // which Shale has no popup stack for. Tab *pages* stay outside the `ctrl-w`
+        // prefix, which belongs to the window commands a split view will want.
+        "ctrl-t" => TabBlank,
     ]);
     // The palette needs its own wording rather than a label from the command table:
     // `ctrl-shift-p` opens the table, it is not one of its rows. vim's `:` is bound

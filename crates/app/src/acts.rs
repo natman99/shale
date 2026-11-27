@@ -275,6 +275,11 @@ actions!(
         // command line, and the tab bar under the pointer.
         TabNext,
         TabPrev,
+        // `ctrl-t`: a new tab holding **nothing** — the blank tab, the one a window
+        // on an empty vault starts with (ruled 2026-11-27: the key follows what other
+        // apps do, and `:tabnew` keeps the older job of putting the note in hand on a
+        // second tab).
+        TabBlank,
         TabNew,
         TabClose,
         TabOnly,
