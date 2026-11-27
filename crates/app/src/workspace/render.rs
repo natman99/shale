@@ -1015,6 +1015,7 @@ impl Render for Workspace {
             // The GM toolkit (roadmap P7.4): the screen door and tonight's session.
             .on_action(cx.listener(Self::gm_screen))
             .on_action(cx.listener(Self::session_latest))
+            .on_action(cx.listener(Self::roll_line))
             // Agent edit review (roadmap P2.5a). Handled here rather than on the strip
             // itself because these commands are reachable from three doors at once: the
             // strip's own keys, `]a`/`[a` in the note, and the palette.

@@ -112,10 +112,13 @@ below. The other half of what P4.16 unblocked does **not** price the way that se
 did: P6.10 is Canvas **C3**, and Canvas C1 (the jsoncanvas viewer) and C2 (P5.6, editing)
 have never been built — no `jsoncanvas` or canvas view exists in `crates/` at all. P6.10
 is blocked on that machinery, not ready; if canvas is wanted, C1 is the next canvas step.
-What is genuinely open and unblocked: the rest of Phase 7 (P7.1 initiative tracker — the
-dice grammar and math already landed as `core/dice/` via P4.15 M1; P7.2 inline dice;
-P7.9's probability chip), P3.2's move/exchange/rotate, and the unscheduled split round
-the 2026-11-17 note above records as owed.
+What is genuinely open and unblocked: P7.1 (initiative tracker — the dice grammar, math,
+and now the `rolls` table all landed), P7.10's cue and counter chips (the `relative:`
+half shipped with the query machinery), P3.2's move/exchange/rotate, and the unscheduled
+split round the 2026-11-17 note above records as owed. **Closed later the same day as
+P7.4:** P7.2 inline dice (`:roll` / `:reroll`, the write-back annotation, the `rolls`
+table at schema v7) and P7.9 — which the audit found **already shipped** as P4.15's
+M2/M3 chip and never marked, a mirror orphan now on the record.
 
 P4.0 closed on 2026-11-08 (the hover card was its last owed item; `![[query-name]]` waits
 on P4.3 and block refs on P4.9). **P4.3a's indexing half is closed:** M1 (the parser, the
@@ -2432,9 +2435,33 @@ token-pushing, no range/LOS math.
 - **P7.1 Initiative tracker** (brainstorm ✅) — a mode over a plain markdown table: the
   table *is* the state, an `initiative` keymap context on those lines, the renderer
   paints whose turn it is. Not a new surface.
-- **P7.2 Inline dice** (brainstorm ✅) — `!dice 2d20+4` in a note; the roll is written
-  back into the line (user ruling: dice results may mutate the source file;
-  rolls-only-in-DB was offered and declined).
+- **P7.2 Inline dice — closed 2026-11-27** (brainstorm ✅) — `!dice 2d20+4` in a note; the
+  roll is written back into the line (user ruling: dice results may mutate the source file;
+  rolls-only-in-DB was offered and declined). **As built:** the line's first word is `!r`
+  (the brainstorm's own spelling), the grammar is the `!p` one widened — signed terms
+  (`2d8-1d6`), a **roll-wide** trailing modifier (`2d8+1d6-2`: the `-2` belongs to the
+  roll, because folding it into a subtracted term would flip its sign), percentile (`1d%`),
+  and an attribution label `(Thane)` that means nothing to the app. `:roll` rolls the line
+  under the cursor **once** and writes the result back — `→ 17 [12, +5]` — and `:reroll`
+  (ruled 2026-11-27: one command; the first roll and a reroll are the same verb, the
+  brainstorm's name survives as the alias) replaces the old result rather than stacking a
+  second arrow. The bracket shape was ruled the same day: kept dice in fall order, the
+  modifier with its sign, a bar, then the dropped dice — `4d6kh3 → 15 [6, 5, 4, +3 | 1]` —
+  and a subtracted term shows its dice negated, so **the printed numbers always sum to the
+  total**; that sum is the format's honesty test and a test pins it. The generator is a
+  splitmix64 seeded from the clock and an address bit — no crate, per the lean-dependency
+  rule — and the roll is **one undo group** (`u` steps back to the line as written) that
+  deliberately skips the vim `.` register: replaying an event would paste dead numbers.
+  The chip says what the text cannot: against a target the verdict (`hits AC 16`,
+  `fails DC 15`, `falls short of 15`), an unrolled line reads `not rolled — :roll`, a
+  malformed tail says it cannot be read, and a rolled line with no target gets **no chip**
+  — restating the note is noise. The `rolls` table (schema v7: `note, expr, total, dice,
+  ts`) is a **cache of the annotations, not a ledger**: the live row carries the exact
+  second, the indexer refills from the files on every re-index (mtime second), an unrolled
+  `!r` is a question and gets no row, and deleting `shale.db` costs the second but never
+  the event. The checker stays off `!r` lines by the same core predicate the chip uses.
+  Not built, on purpose: a hover card for `!r` (the annotation is the content; `!p` is the
+  probability question), and dice-click chips (the cursor is the door).
 - **P7.3 Random generators** (brainstorm ✅) — the vault structure *is* the table: a
   folder of notes is a random table, frontmatter carries weights. No new table format.
 - **P7.4 GM screen — closed 2026-11-27** (brainstorm ✅) — mostly saved queries (P4.3)
@@ -2479,7 +2506,8 @@ token-pushing, no range/LOS math.
   **No mode** (one-special-table rule, brainstorm): shared table editing only — no keymap
   context, no active row, no renderer that knows what the rows mean. The initiative
   tracker is the toolkit's only table with a mode.
-- **P7.9 Dice probability** (brainstorm ✅, ruled 2026-11-08) — `!p 2d8+4 vs AC16` renders
+- **P7.9 Dice probability — closed 2026-11-27** (brainstorm ✅, ruled 2026-11-08) —
+  `!p 2d8+4 vs AC16` renders
   hit %, average damage and crit range by exact convolution over the `!r` grammar
   (P7.2), pure Rust in core. Writes **nothing** back: a probability is a property of the
   expression, not an event. Order statistics for `khN`/`klN` are the part the tests pin.
@@ -2489,6 +2517,11 @@ token-pushing, no range/LOS math.
   for `AC` and changes only the chip's word, crit range is 20 only (no improved-critical
   syntax is invented), and the natural-20/natural-1 exceptions apply to a twenty-sided die
   showing one die — which is also the only case that has a crit. The chip itself is M2.
+  **The audit's finding (2026-11-27): the item was already fully shipped and never marked.**
+  P4.15's M2 put the chip on screen and M3 the hover card, and the plan's pivot named this
+  very widget ("pivoted from the rolls chip to the dice probability chip") — a shipped
+  feature with no closure record, the mirror of the orphan the audit hunts. Nothing here
+  was built for P7.9 by name; everything here was built as P4.15.
 - **Pointers on existing items:** P7.1 gains the ruled `:inspect` (one `![[…#statblock]]`
   line under the table, rewritten rather than stacked — see brainstorm "Initiative
   tracker"); P7.4 gains the **session spine** vocabulary (`campaign:`/`session:` props,
@@ -2509,7 +2542,8 @@ token-pushing, no range/LOS math.
 **Dependency order:** P4.3 `.shq` → P4.9 block refs → P4.15 computed surfaces → P7.1 /
 P7.3 / P7.4. P7.6 gates on the same provenance/filter work as P4.8. **P7.8 is the one GM
 item buildable today** (table model + command registry are shipped); its *queries* wait
-on P4.3/P4.3a. P7.9 waits on P7.2's dice grammar and nothing else. **P7.10 waits on P4.3
+on P4.3/P4.3a. P7.9's grammar worry dissolved: the grammar shipped with P4.15 M1, and
+P7.9 itself closed as shipped-by-P4.15 on 2026-11-27. **P7.10 waits on P4.3
 + P4.3b**, and P4.3b is deliberately sequenced after P4.3a rather than folded into it.
 
 ---

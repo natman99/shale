@@ -904,6 +904,9 @@ build; the rest is configuration of things that already exist.
   exists, which is why it is ruled before the tool surface grows.
 
 ### Inline dice ✅
+**Shipped 2026-11-27 as P7.2** — `:roll` / `:reroll` on the cursor line, the write-back
+annotation, the verdict chip, and the `rolls` table all as sketched below; the bracket
+shape (`[kept, +mod | dropped]`) and the one-command ruling were made in the build round.
 - Syntax: `!r 1d20+5` (also `!r 2d8+1d6-2`, `!r 4d6kh3` keep-highest for stats,
   `!r 1d%` for percentile). Renders as the expression + result + individual
   dice, styled inline; re-render never re-rolls.

@@ -1,10 +1,11 @@
-//! Dice: the grammar a `!p` line spells, and the exact arithmetic behind it
-//! (roadmap P7.9, `surfaces-plan.md`).
+//! Dice: the grammar a `!p` line spells, the exact arithmetic behind it (roadmap P7.9,
+//! `surfaces-plan.md`), and the `!r` roll with its write-back (roadmap P7.2).
 //!
-//! The whole module is pure — no window, no buffer, no database — because the thing it
-//! answers is a property of an expression, not an event: `2d8+4 vs AC16` has a hit chance
-//! whether or not anyone rolls it. That is also why nothing here writes anything back. The
-//! roll log (`!r`, the `rolls` table) is deferred; a probability has no result to record.
+//! The probability half is pure — no window, no buffer, no database — because the thing
+//! it answers is a property of an expression, not an event: `2d8+4 vs AC16` has a hit
+//! chance whether or not anyone rolls it. The roll half is about the event: it happens
+//! once, and its result is written back into the line as plain text, so the file stays
+//! the source of truth and the `rolls` table stays a rebuildable cache of it.
 //!
 //! **Exact, not sampled.** Every count is an integer until the last division, so the chip
 //! that says 40% means exactly 8 outcomes in 20 and a test can say so. The brainstorm ruled
@@ -21,10 +22,18 @@
 pub mod dist;
 pub mod parse;
 pub mod report;
+pub mod roll;
 pub mod stats;
 
 pub use dist::{DistError, Distribution};
-pub use parse::{Dice, Expression, Keep, ParseError, REQUEST, Target, TargetWord, parse, request};
+pub use parse::{
+    Dice, Expression, Keep, ParseError, REQUEST, ROLL_REQUEST, Roll, Target, TargetWord, Term,
+    parse, parse_roll, request, roll_request,
+};
+pub use roll::{
+    ARROW, Annotation, Outcome, Rng, TermRoll, annotation, read_annotation, roll, set_annotation,
+    split_annotation, verdict,
+};
 pub use stats::{Advantage, Check, Stats};
 
 /// The largest number of dice one term may roll. Past this the distribution is either

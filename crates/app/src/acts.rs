@@ -406,6 +406,9 @@ actions!(
         // the command line, not an action).
         GmScreen,
         SessionLatest,
+        // Inline dice (roadmap P7.2): roll the `!r` line under the cursor and write
+        // the result back into it. `:roll` and `:reroll` are one command.
+        Roll,
         // The graph tab's keyboard (`graph` context, roadmap P3.4 Task 7). `enter` and
         // `f` are plain names; the camera and selection keys below carry their step,
         // because the direction is decided in the keymap and one action per direction

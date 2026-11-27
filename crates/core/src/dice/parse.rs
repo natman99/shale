@@ -117,6 +117,18 @@ impl TargetWord {
             Self::Bare => None,
         }
     }
+
+    /// The other direction of the same verb, for the roll that did not reach: the miss
+    /// wording lives beside the hit wording so the two cannot disagree about the table's
+    /// vocabulary.
+    #[must_use]
+    pub fn miss_verb(&self) -> &'static str {
+        match self {
+            Self::Ac => "misses",
+            Self::Dc => "fails",
+            Self::Bare => "falls short of",
+        }
+    }
 }
 
 /// A parsed `!p` line: the roll, and what it is being asked about.
@@ -156,6 +168,8 @@ pub enum ParseError {
     },
     /// `2d8+4 vs` — a target clause with no number.
     TargetWithoutValue,
+    /// `()` — an attribution label with no name in it.
+    EmptyLabel,
     /// Text after a complete expression, which means the line means something else.
     Trailing(String),
 }
@@ -180,6 +194,7 @@ impl ParseError {
                 format!("cannot keep {keep} of {rolled}: the roll has fewer dice than that")
             }
             ParseError::TargetWithoutValue => "meets or beats what? `vs AC16`".to_string(),
+            ParseError::EmptyLabel => "a label needs a name: `(Thane)`".to_string(),
             ParseError::Trailing(rest) => format!("nothing after a dice expression ({rest})"),
         }
     }
@@ -205,10 +220,124 @@ pub fn request(line: &str) -> Option<&str> {
 /// Read one expression: the dice, and the target if the line named one.
 pub fn parse(text: &str) -> Result<Expression, ParseError> {
     let mut at = Cursor::new(text);
-    let dice = at.dice()?;
+    let dice = at.dice(true)?;
     let target = at.target()?;
     at.finish()?;
     Ok(Expression { dice, target })
+}
+
+/// The `!r` word that asks for a roll (roadmap P7.2), and nothing else — the same
+/// whole-first-word rule as [`REQUEST`], so `!ready` and `see !r` are ordinary prose.
+pub const ROLL_REQUEST: &str = "!r";
+
+/// Whether a line is a roll request, and if so the text after `!r` — which may still
+/// carry a write-back annotation; see [`split_annotation`] in the roll module.
+pub fn roll_request(line: &str) -> Option<&str> {
+    let rest = line.trim_start().strip_prefix(ROLL_REQUEST)?;
+    if rest.is_empty() {
+        return Some("");
+    }
+    let spaced = rest.starts_with([' ', '\t']);
+    spaced.then_some(rest.trim_start())
+}
+
+/// One dice term inside a roll line, with the sign it enters the total with: the `+1d6`
+/// in `2d8+1d6-2`. A term's own modifier is always zero here — a trailing number on an
+/// `!r` line belongs to the whole roll, not to the term before it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Term {
+    /// Added when true, subtracted when false.
+    pub plus: bool,
+    /// The dice.
+    pub dice: Dice,
+}
+
+/// A parsed `!r` line: the terms, one roll-wide modifier, the target if named, and the
+/// attribution label if written (ruling 2026-11-08: attribution is a label, not a
+/// subsystem — `(Thane)` names who rolled and means nothing else to the app).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Roll {
+    /// The dice terms, in the order written.
+    pub terms: Vec<Term>,
+    /// Added once to the whole roll.
+    pub modifier: i32,
+    /// What the total must meet or beat, when the line named one.
+    pub target: Option<Target>,
+    /// Whose roll it was, as written inside the parentheses.
+    pub label: Option<String>,
+}
+
+impl Roll {
+    /// The one-term shape the d20 rules talk about: a plain added roll, nothing
+    /// subtracted beside it. `None` when the line is a sum or a difference of terms.
+    #[must_use]
+    pub fn single(&self) -> Option<&Dice> {
+        match self.terms.as_slice() {
+            [Term { plus: true, dice }] if self.terms.len() == 1 => Some(dice),
+            _ => None,
+        }
+    }
+}
+
+/// Read one roll line: terms, the roll-wide modifier, the target, the label. The
+/// annotation (what `:roll` writes back) is **not** part of the grammar — strip it
+/// first with the roll module's [`split_annotation`](super::roll::split_annotation).
+pub fn parse_roll(text: &str) -> Result<Roll, ParseError> {
+    let mut at = Cursor::new(text);
+    let mut terms: Vec<Term> = Vec::new();
+    let mut modifier = 0i32;
+    loop {
+        at.spaces();
+        if at.rest().is_empty() {
+            break;
+        }
+        // A target or a label ends the term list. Bytes, not chars: the peek must
+        // never cut a multi-byte character in half.
+        let head = &at.rest().as_bytes()[..at.rest().len().min(2)];
+        if head.eq_ignore_ascii_case(b"vs") {
+            break;
+        }
+        if at.rest().starts_with('(') {
+            break;
+        }
+        // The sign. The first term may be subtracted outright; every later element
+        // must carry its own sign, and a bare second term (`2d8 1d6`) is refused by
+        // `finish` as trailing text rather than guessed into a sum.
+        let plus = match at.rest().as_bytes().first() {
+            Some(b'+') => {
+                at.at += 1;
+                true
+            }
+            Some(b'-') => {
+                at.at += 1;
+                false
+            }
+            _ if terms.is_empty() => true,
+            _ => break,
+        };
+        at.spaces();
+        if at.looks_dice() {
+            let mut dice = at.dice(false)?;
+            dice.modifier = 0;
+            terms.push(Term { plus, dice });
+        } else {
+            let rest = at.rest().to_string();
+            let n = at.number(|_| ParseError::Trailing(rest.clone()))?;
+            modifier += if plus { n as i32 } else { -(n as i32) };
+        }
+    }
+    if terms.is_empty() {
+        return Err(ParseError::Empty);
+    }
+    let target = at.target()?;
+    let label = at.label()?;
+    at.finish()?;
+    Ok(Roll {
+        terms,
+        modifier,
+        target,
+        label,
+    })
 }
 
 /// A byte cursor over ASCII grammar. The text can hold anything — this only ever matches
@@ -266,8 +395,11 @@ impl<'a> Cursor<'a> {
             .map_err(|_| too_many(digits.parse::<u64>().unwrap_or(u64::MAX) as u32))
     }
 
-    /// The dice term.
-    fn dice(&mut self) -> Result<Dice, ParseError> {
+    /// The dice term. `with_modifier` decides whether the `+m`/`-m` clause is eaten into
+    /// the term (`!p`, where one term *is* the expression) or left for the caller's term
+    /// loop (`!r`, where a trailing number is the whole roll's modifier, not the last
+    /// term's — folding `-2` into a subtracted term would flip its sign).
+    fn dice(&mut self, with_modifier: bool) -> Result<Dice, ParseError> {
         self.spaces();
         let count = match self.digits() {
             Some(digits) => digits
@@ -282,7 +414,13 @@ impl<'a> Cursor<'a> {
                 ParseError::NotDice(self.text.trim().to_string())
             });
         }
-        let sides = self.number(|_| ParseError::NoSides)?;
+        // `d%` is the percentile die the brainstorm reserved: a hundred-sider wearing a
+        // percent sign, which makes `1d% vs 30` read the way tables say it.
+        let sides = if self.eat("%") {
+            100
+        } else {
+            self.number(|_| ParseError::NoSides)?
+        };
         if sides == 0 {
             return Err(ParseError::ZeroSides);
         }
@@ -326,10 +464,10 @@ impl<'a> Cursor<'a> {
                     });
                 }
                 keep = Some(Keep::Lowest(n));
-            } else if self.eat("+") {
+            } else if with_modifier && self.eat("+") {
                 self.spaces();
                 modifier += self.number(|_| ParseError::Trailing("+".to_string()))? as i32;
-            } else if self.eat("-") {
+            } else if with_modifier && self.eat("-") {
                 self.spaces();
                 modifier -= self.number(|_| ParseError::Trailing("-".to_string()))? as i32;
             } else {
@@ -372,6 +510,37 @@ impl<'a> Cursor<'a> {
             value: digits,
             word,
         }))
+    }
+
+    /// Whether what sits here starts with a dice term — digits, then `d`, then a face
+    /// count or `%`. The roll loop's fork between "another term" and "the modifier".
+    fn looks_dice(&self) -> bool {
+        let rest = self.rest();
+        let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+        let after = &rest[digits..];
+        after.starts_with('d')
+            && after
+                .as_bytes()
+                .get(1)
+                .is_some_and(|b| b.is_ascii_digit() || *b == b'%')
+    }
+
+    /// The `(Name)` attribution label, if there is one.
+    fn label(&mut self) -> Result<Option<String>, ParseError> {
+        self.spaces();
+        if !self.rest().starts_with('(') {
+            return Ok(None);
+        }
+        self.at += 1;
+        let Some(end) = self.rest().find(')') else {
+            return Err(ParseError::Trailing(self.rest().to_string()));
+        };
+        let text = self.rest()[..end].trim().to_string();
+        self.at += end + 1;
+        if text.is_empty() {
+            return Err(ParseError::EmptyLabel);
+        }
+        Ok(Some(text))
     }
 
     /// Nothing may follow a complete expression.

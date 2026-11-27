@@ -202,6 +202,9 @@ struct Record {
     headings: Vec<Heading>,
     /// The note's block ids, in line order, from the block map.
     blocks: Vec<BlockRow>,
+    /// The note's **rolled** `!r` lines, in line order: grammar, total, dice. An
+    /// unrolled `!r` line is a question, not an event, and gets no row (roadmap P7.2).
+    rolls: Vec<RollRow>,
     /// Why the block could not be read, if it could not. The note still gets its
     /// other rows — a bad block costs its own note its props, not the pass — and the
     /// pass reports it, because a silently empty `props` is a misleading answer.
@@ -374,6 +377,10 @@ fn record(
     // find (ruling 46's rule, applied to blocks).
     let blocks = block_rows(&text);
 
+    // The rolled dice, read back from the annotations the lines carry — the file is
+    // the truth and the `rolls` table is its cache (roadmap P7.2).
+    let rolls = roll_rows(&text);
+
     Ok(Record {
         path: rel_text(rel),
         size: meta.len() as i64,
@@ -385,6 +392,7 @@ fn record(
         props,
         headings,
         blocks,
+        rolls,
         frontmatter_error,
     })
 }
@@ -403,6 +411,46 @@ fn heading_rows(text: &str) -> Vec<Heading> {
             depth: head.depth,
         })
         .collect()
+}
+
+/// One rolled `!r` line as an index row: the grammar as written (no `!r` marker, no
+/// annotation), the total, and the dice between the brackets exactly as written.
+struct RollRow {
+    expr: String,
+    total: i32,
+    dice: String,
+}
+
+/// The note's rolled `!r` lines as index rows, in line order.
+///
+/// Only lines that already carry a readable result become rows: the annotation in the
+/// file is the truth and the table is its cache, so a deleted result takes its row with
+/// it on the next pass and a deleted `shale.db` costs only the exact second, never the
+/// event (roadmap P7.2).
+fn roll_rows(text: &str) -> Vec<RollRow> {
+    let mut rows = Vec::new();
+    for line in text.lines() {
+        let Some(body) = crate::dice::roll_request(line) else {
+            continue;
+        };
+        let (head, Some(annotation)) = crate::dice::split_annotation(body) else {
+            continue;
+        };
+        // The grammar has to agree the line is a roll; the annotation has to be a
+        // result. A line that fails either is prose with an arrow in it.
+        if crate::dice::parse_roll(head).is_err() {
+            continue;
+        }
+        let Some(read) = crate::dice::read_annotation(annotation) else {
+            continue;
+        };
+        rows.push(RollRow {
+            expr: head.to_string(),
+            total: read.total,
+            dice: read.dice,
+        });
+    }
+    rows
 }
 
 /// The note's block ids as index rows, from the block map.
@@ -533,6 +581,27 @@ fn write_record(conn: &Connection, note: &Record, provenance: Provenance) -> Res
         .with_context(|| format!("indexing {}", note.path))?;
     }
 
+    // Rolls are replaced wholesale like the other derived rows, and for the same
+    // reason: the annotation on the line is the truth, the row is its cache. An
+    // author who deletes a result deletes the event on the next pass, and a deleted
+    // `shale.db` costs only the exact second — the rebuilt row carries the note's
+    // mtime, which is the honest answer a file can give about when a roll happened.
+    conn.execute("DELETE FROM rolls WHERE note = ?1", params![note.path])
+        .with_context(|| format!("indexing {}", note.path))?;
+    for roll in &note.rolls {
+        conn.execute(
+            "INSERT INTO rolls (note, expr, total, dice, ts) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                note.path,
+                roll.expr,
+                i64::from(roll.total),
+                roll.dice,
+                note.modified_at
+            ],
+        )
+        .with_context(|| format!("indexing {}", note.path))?;
+    }
+
     conn.execute("DELETE FROM headings WHERE note = ?1", params![note.path])
         .with_context(|| format!("indexing {}", note.path))?;
     for heading in &note.headings {
@@ -583,6 +652,7 @@ fn drop_note(conn: &Connection, path: &str) -> Result<()> {
     conn.execute("DELETE FROM props WHERE note = ?1", params![path])?;
     conn.execute("DELETE FROM headings WHERE note = ?1", params![path])?;
     conn.execute("DELETE FROM blocks WHERE note = ?1", params![path])?;
+    conn.execute("DELETE FROM rolls WHERE note = ?1", params![path])?;
     Ok(())
 }
 
@@ -665,6 +735,32 @@ impl Db {
         provenance: Provenance,
     ) -> Result<SyncReport> {
         self.sync_with(vault, changes, provenance, true)
+    }
+
+    /// Record one roll the app just made (roadmap P7.2).
+    ///
+    /// The row is the live cache of the annotation the file now holds: the next
+    /// re-index of the note replaces it with one derived from the file, so an undo
+    /// that removes the annotation removes the event too. The exact second is the
+    /// only thing the live row has that the rebuilt row cannot. Queued rather than
+    /// waited on: the roll has happened, and the line under the reader's cursor is
+    /// the receipt.
+    pub fn record_roll(
+        &self,
+        note: &str,
+        expr: &str,
+        total: i32,
+        dice: &str,
+        ts: i64,
+    ) -> Result<()> {
+        let (note, expr, dice) = (note.to_string(), expr.to_string(), dice.to_string());
+        self.queue(move |conn| {
+            conn.execute(
+                "INSERT INTO rolls (note, expr, total, dice, ts) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![note, expr, total, dice, ts],
+            )?;
+            Ok(())
+        })
     }
 
     /// Re-index one note Shale just wrote. No event: the user's own save is not

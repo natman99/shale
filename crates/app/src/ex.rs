@@ -189,6 +189,10 @@ pub(crate) enum Ex {
     /// creating it with its spine props when the folder does not hold it. A bare
     /// `:session` is tonight's — the highest number the folder holds.
     Session(Option<u32>),
+    /// `roll` / `reroll` (roadmap P7.2): roll the `!r` line under the cursor and write
+    /// the result back into the line. One command for the first roll and every reroll;
+    /// the brainstorm's `:reroll` survives as the alias.
+    Roll,
     /// The panes (roadmap P3.2). vim's window commands, spelled the way vim does:
     /// `split`/`sp` stacks a second pane under this one, `vsplit`/`vs` puts one
     /// beside it, `close`/`clo` closes this pane (its notes written first), and
@@ -286,6 +290,7 @@ impl Ex {
             // command bare `:session` runs.
             Ex::GmScreen => "gm.screen",
             Ex::Session(_) => "gm.session",
+            Ex::Roll => "dice.roll",
             Ex::Split => "window.split",
             Ex::VSplit => "window.vsplit",
             Ex::WindowClose => "window.close",
@@ -335,6 +340,7 @@ impl Ex {
             | Ex::GraphLocal(None)
             | Ex::GmScreen
             | Ex::Session(None)
+            | Ex::Roll
             | Ex::Split
             | Ex::VSplit
             | Ex::WindowClose
@@ -544,6 +550,10 @@ pub(crate) fn parse(line: &str) -> Ex {
             _ if rest.is_empty() => Ex::Session(None),
             _ => Ex::Unknown(format!("session {rest}")),
         },
+        // Inline dice (roadmap P7.2). The cursor is the argument: `:roll` rolls the
+        // `!r` line it stands on, and `:reroll` — the name the brainstorm ruled —
+        // is the same command, because the first roll and a reroll are one verb.
+        "roll" | "reroll" if rest.is_empty() => Ex::Roll,
         // The tabs (roadmap P3.1). vim's spellings, abbreviated the way vim allows,
         // and `:tabmove` is the only one that takes a number.
         "tabnew" | "tabedit" => Ex::TabNew,
@@ -757,6 +767,7 @@ mod tests {
             Ex::Review,
             Ex::GmScreen,
             Ex::Session(None),
+            Ex::Roll,
         ] {
             assert!(
                 command.no_arg_command().is_some(),

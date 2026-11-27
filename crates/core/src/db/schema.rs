@@ -19,7 +19,7 @@ use rusqlite::Connection;
 ///
 /// Bumped by adding a new `SCHEMA_V{n}` constant without touching the earlier ones:
 /// an index at an older version is dropped and rebuilt by [`apply`], never migrated.
-pub const SCHEMA_VERSION: i64 = 6;
+pub const SCHEMA_VERSION: i64 = 7;
 
 /// v1: the tables roadmap P1.2 lists.
 ///
@@ -485,7 +485,13 @@ CREATE INDEX IF NOT EXISTS blocks_note ON blocks (note);
 ///
 /// `NOT NULL` with no default: every writer is this crate's own, and a row that forgot
 /// its line would answer the one question the column exists to answer with a lie.
-const SCHEMA_V6: &str = r#"
+///
+/// v7: the `rolls` table (roadmap P7.2). One row per **rolled** `!r` line — the
+/// annotation in the file is the truth and this table is its cache, refilled from the
+/// notes on every re-index, so "every nat 1 this campaign" survives a deleted
+/// `shale.db` at the cost of the exact second (the rebuilt row carries the note's
+/// mtime; only the live row written at roll time knows the clock).
+const SCHEMA_V7: &str = r#"
 CREATE TABLE IF NOT EXISTS notes (
     path             TEXT    PRIMARY KEY,
     created_at       INTEGER NOT NULL,
@@ -575,12 +581,24 @@ CREATE TABLE IF NOT EXISTS blocks (
 -- `blocks_note` is the delete-then-insert that re-indexes one note.
 CREATE INDEX IF NOT EXISTS blocks_id   ON blocks (id);
 CREATE INDEX IF NOT EXISTS blocks_note ON blocks (note);
+
+CREATE TABLE IF NOT EXISTS rolls (
+    note  TEXT    NOT NULL,
+    expr  TEXT    NOT NULL,
+    total INTEGER NOT NULL,
+    dice  TEXT    NOT NULL DEFAULT '',
+    ts    INTEGER NOT NULL
+);
+-- `rolls_note` is the delete-then-insert that re-indexes one note's rolls;
+-- `rolls_ts` is the campaign's roll history read in order.
+CREATE INDEX IF NOT EXISTS rolls_note ON rolls (note);
+CREATE INDEX IF NOT EXISTS rolls_ts   ON rolls (ts);
 "#;
 
 /// The tables each superseded version created, so an index at an older version can
 /// be dropped rather than migrated. Every name here is this crate's own constant.
-const SUPERSEDED_TABLES: [&str; 9] = [
-    "notes", "tags", "links", "events", "marks", "edges", "props", "headings", "blocks",
+const SUPERSEDED_TABLES: [&str; 10] = [
+    "notes", "tags", "links", "events", "marks", "edges", "props", "headings", "blocks", "rolls",
 ];
 
 /// Bring `conn` to [`SCHEMA_VERSION`].
@@ -616,7 +634,7 @@ pub(crate) fn apply(conn: &Connection) -> Result<()> {
                 .with_context(|| format!("could not drop the superseded {table} table"))?;
         }
     }
-    conn.execute_batch(SCHEMA_V6)
+    conn.execute_batch(SCHEMA_V7)
         .context("could not create the vault index's tables")?;
     // `PRAGMA` takes no bound parameters, and the value is this crate's own
     // constant rather than anything read from the file.

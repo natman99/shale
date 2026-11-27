@@ -1017,6 +1017,15 @@ const ALL: &[Command] = &[
         action: Some(|| Box::new(SessionLatest)),
     },
     Command {
+        id: "dice.roll",
+        label: "Roll the dice line at the caret",
+        keys: "",
+        ex: &["roll", "reroll"],
+        args: "",
+        in_palette: true,
+        action: Some(|| Box::new(Roll)),
+    },
+    Command {
         id: "graph.projected",
         label: "Graph: 3D",
         keys: "3 (graph)",

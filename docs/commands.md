@@ -90,6 +90,7 @@ as you would type it.
 | `graph.global` | Graph: the whole vault | `\ (graph)` | `:graph-global` | — |
 | `gm.screen` | Open the GM screen in a side pane | — | `:gm-screen` | — |
 | `gm.session` | Open a session note | — | `:session [n]` | `[n]` |
+| `dice.roll` | Roll the dice line at the caret | — | `:roll`, `:reroll` | — |
 | `graph.projected` | Graph: 3D | `3 (graph)` | `:graph3d` | — |
 
 The palette does not list `tab.close-force`, `tab.write-close`, `app.quit-force`, `app.write-quit`, `theme.export`, `review.next`, `review.prev`, `review.accept`, `review.reject`, `review.open-note`, `review.collapse`, `tab.next`, `tab.prev`, `tab.only`, `window.only`, `tab.move`: `tab.close-force` and `tab.write-close` are the

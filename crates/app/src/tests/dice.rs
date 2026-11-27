@@ -248,3 +248,223 @@ fn a_narrow_pane_keeps_the_average_labelled(cx: &mut TestAppContext) {
     let editor = shown_at("!p 2d8+4\n", 160., cx);
     assert_eq!(painted(&editor, cx), vec!["avg 13"]);
 }
+
+// ----- the `!r` roll (roadmap P7.2) ---------------------------------------------
+
+/// An unrolled `!r` line is a question, and the chip says what answers it.
+#[gpui::test]
+fn an_unrolled_line_reads_as_not_rolled(cx: &mut TestAppContext) {
+    let editor = shown("!r 1d20+5\n", cx);
+    assert_eq!(painted(&editor, cx), vec!["not rolled \u{2014} :roll"]);
+}
+
+/// A rolled line against a target gets the verdict the text itself cannot speak:
+/// the file says `17`, only the chip knows that met or beat AC 16.
+#[gpui::test]
+fn a_rolled_line_against_a_target_says_how_it_landed(cx: &mut TestAppContext) {
+    let editor = shown("!r 1d20+5 vs AC16 (Thane) \u{2192} 17 [12, +5]\n", cx);
+    assert_eq!(painted(&editor, cx), vec!["hits AC 16"]);
+}
+
+/// A rolled line with no target needs no chip: the number is already in the line,
+/// and a chip that restates the note is noise.
+#[gpui::test]
+fn a_rolled_line_without_a_target_gets_no_chip(cx: &mut TestAppContext) {
+    let editor = shown("!r 4d6kh3 \u{2192} 15 [6, 5, 4 | 1]\n", cx);
+    assert_eq!(painted(&editor, cx), Vec::<String>::new());
+}
+
+/// A tail that is not a well-formed result is a scar, not a number: the chip says
+/// it cannot read the line rather than inventing a verdict.
+#[gpui::test]
+fn a_broken_result_says_so(cx: &mut TestAppContext) {
+    let editor = shown("!r 1d20 vs 15 \u{2192} seventeen [12]\n", cx);
+    assert_eq!(
+        painted(&editor, cx),
+        vec!["the result on this line cannot be read \u{2014} :roll writes a new one"]
+    );
+}
+
+/// Type a command line and press enter, workspace edition (the same helper
+/// `tests::gm` uses).
+fn command_line(line: &str, cx: &mut VisualTestContext) {
+    cx.simulate_keystrokes("escape :");
+    cx.simulate_input(line);
+    cx.simulate_keystrokes("enter");
+}
+
+fn open_note(window: &WindowHandle<Workspace>, note: &str, cx: &mut VisualTestContext) {
+    window
+        .update(cx, |ws, _window, cx| ws.open_note(&PathBuf::from(note), cx))
+        .unwrap();
+}
+
+fn buffer_text(window: &WindowHandle<Workspace>, cx: &mut VisualTestContext) -> String {
+    window
+        .update(cx, |ws, _window, cx| ws.buffer_text(cx))
+        .unwrap()
+}
+
+fn say(window: &WindowHandle<Workspace>, cx: &mut VisualTestContext) -> String {
+    window.update(cx, |ws, _window, _cx| ws.status()).unwrap()
+}
+
+/// `:roll` on a `!r` line writes the result into the line — the user's ruling that
+/// dice may mutate the source — and the status bar reads the roll back.
+#[gpui::test]
+fn roll_writes_the_result_into_the_line(cx: &mut TestAppContext) {
+    let (_dir, window) = vault_with(cx, &[("fight.md", "!r 1d20+5\n")]);
+    let mut cx = VisualTestContext::from_window(window.into(), cx);
+    open_note(&window, "fight.md", &mut cx);
+
+    command_line("roll", &mut cx);
+    cx.simulate_keystrokes("escape");
+
+    let text = buffer_text(&window, &mut cx);
+    let line = text.lines().next().unwrap();
+    assert!(line.starts_with("!r 1d20+5 \u{2192} "), "{line}");
+    assert!(line.contains('[') && line.ends_with(']'), "{line}");
+    // The status bar says what came up, in the same shape the line now holds.
+    let said = say(&window, &mut cx);
+    assert!(said.starts_with("1d20+5 \u{2192} "), "{said}");
+}
+
+/// A second `:roll` replaces the result — the annotation never stacks, and one
+/// line carries exactly one arrow.
+#[gpui::test]
+fn reroll_replaces_the_result_it_does_not_stack(cx: &mut TestAppContext) {
+    let (_dir, window) = vault_with(cx, &[("fight.md", "!r 2d8+1d6-2\n")]);
+    let mut cx = VisualTestContext::from_window(window.into(), cx);
+    open_note(&window, "fight.md", &mut cx);
+
+    command_line("roll", &mut cx);
+    command_line("reroll", &mut cx);
+    cx.simulate_keystrokes("escape");
+
+    let line = buffer_text(&window, &mut cx)
+        .lines()
+        .next()
+        .unwrap()
+        .to_string();
+    assert_eq!(line.matches('\u{2192}').count(), 1, "{line}");
+    assert!(line.starts_with("!r 2d8+1d6-2 \u{2192} "), "{line}");
+}
+
+/// A cursor off a `!r` line is refused in words, and the note does not move.
+#[gpui::test]
+fn roll_off_a_roll_line_says_so_and_changes_nothing(cx: &mut TestAppContext) {
+    let (_dir, window) = vault_with(cx, &[("fight.md", "Thane swings.\n")]);
+    let mut cx = VisualTestContext::from_window(window.into(), cx);
+    open_note(&window, "fight.md", &mut cx);
+
+    command_line("roll", &mut cx);
+    cx.simulate_keystrokes("escape");
+
+    assert_eq!(buffer_text(&window, &mut cx), "Thane swings.\n");
+    assert_eq!(
+        say(&window, &mut cx),
+        "not rolled: the cursor is not on a `!r` line"
+    );
+}
+
+/// The roll is an ordinary buffer edit: `u` takes the result back, and the line
+/// returns to asking its question.
+#[gpui::test]
+fn undo_takes_the_result_back_with_it(cx: &mut TestAppContext) {
+    let (_dir, window) = vault_with(cx, &[("fight.md", "!r 1d% vs 30\n")]);
+    let mut cx = VisualTestContext::from_window(window.into(), cx);
+    open_note(&window, "fight.md", &mut cx);
+
+    command_line("roll", &mut cx);
+    cx.simulate_keystrokes("escape");
+    assert!(buffer_text(&window, &mut cx).contains('\u{2192}'));
+
+    cx.simulate_keystrokes("u");
+    assert_eq!(buffer_text(&window, &mut cx), "!r 1d% vs 30\n");
+}
+
+/// A saved roll reaches the `rolls` table, and the row is the annotation's cache:
+/// the expression without the result, the total, and the dice as written.
+#[gpui::test]
+fn a_saved_roll_lands_in_the_rolls_table(cx: &mut TestAppContext) {
+    // An indexed vault: the rolls table lives in the vault index, which the plain
+    // test window keeps off on purpose.
+    let (dir, window) = indexed_vault(cx, &[("fight.md", "!r 1d20+5 vs AC16\n")]);
+    let mut cx = VisualTestContext::from_window(window.into(), cx);
+    open_note(&window, "fight.md", &mut cx);
+
+    command_line("roll", &mut cx);
+    cx.simulate_keystrokes("escape");
+    command_line("w", &mut cx);
+    cx.simulate_keystrokes("escape");
+
+    // Read the index the way a `.shq` does: a read-only connection, a plain query.
+    // The index writer is a thread of its own, so the row may land a moment after
+    // the save returns; poll briefly rather than trusting the race.
+    let conn = shale_core::db::Db::reader(dir.path())
+        .unwrap()
+        .expect("the save indexed the note, so there is an index to read");
+    let mut waited = 0usize;
+    let row = loop {
+        let found = conn.query_row(
+            "SELECT expr, total, dice FROM rolls WHERE note = 'fight.md'",
+            [],
+            |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, i64>(1)?,
+                    row.get::<_, String>(2)?,
+                ))
+            },
+        );
+        match found {
+            Ok(row) => break row,
+            Err(_) if waited < 100 => {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+                waited += 1;
+            }
+            Err(err) => panic!("no rolls row: {err}"),
+        }
+    };
+    let (expr, total, dice) = row;
+    assert_eq!(expr, "1d20+5 vs AC16");
+    assert!((1..=25).contains(&total), "{total}");
+    assert!(dice.contains("+5"), "{dice}");
+}
+
+/// The table is a cache of the files, not a ledger of app sessions: a result that
+/// reached the note by typing (or an agent's edit, or a restored file) gets its row
+/// from the annotation alone — no `:roll` ever ran.
+#[gpui::test]
+fn an_annotated_line_is_indexed_without_any_roll_command(cx: &mut TestAppContext) {
+    let (dir, _window) = indexed_vault(
+        cx,
+        &[(
+            "old.md",
+            "the night before:\n!r 4d6kh3 \u{2192} 15 [6, 5, 4 | 1]\n\n!r 1d20\n",
+        )],
+    );
+    let conn = shale_core::db::Db::reader(dir.path())
+        .unwrap()
+        .expect("the startup pass indexed the note");
+    // Exactly one row: the rolled line. The unrolled `!r` is a question, not an
+    // event, and gets no row of its own.
+    let rows: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM rolls WHERE note = 'old.md'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(rows, 1);
+    let (expr, total, dice): (String, i64, String) = conn
+        .query_row(
+            "SELECT expr, total, dice FROM rolls WHERE note = 'old.md'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .unwrap();
+    assert_eq!(expr, "4d6kh3");
+    assert_eq!(total, 15);
+    assert_eq!(dice, "6, 5, 4 | 1");
+}

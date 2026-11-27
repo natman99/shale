@@ -293,6 +293,7 @@ impl Workspace {
             | ex::Ex::GraphMode(_)
             | ex::Ex::GmScreen
             | ex::Ex::Session(None)
+            | ex::Ex::Roll
             | ex::Ex::Split
             | ex::Ex::VSplit
             | ex::Ex::WindowClose

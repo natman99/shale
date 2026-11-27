@@ -501,6 +501,9 @@ pub struct MarkdownEditor {
 /// told apart from a line the app failed to notice. It costs nothing to be honest here —
 /// the parse and the arithmetic are already cached per edit.
 fn dice_chip(line: &str) -> Option<crate::line::Chip> {
+    if let Some(body) = shale_core::dice::roll_request(line) {
+        return roll_chip(body);
+    }
     let body = shale_core::dice::request(line)?;
     let expression = match shale_core::dice::parse(body) {
         Ok(expression) => expression,
@@ -525,6 +528,45 @@ fn dice_chip(line: &str) -> Option<crate::line::Chip> {
     Some(crate::line::Chip {
         full: read_out(&expression, &stats).into(),
         short: read_out_short(&expression, &stats).into(),
+    })
+}
+
+/// One `!r` line's readout. The result itself lives in the line as plain text — the
+/// chip never repeats it. What the chip adds is the two things the text cannot say
+/// about itself: whether an annotated roll **reached** the target it named, and, for a
+/// line with no result yet, that a roll is one `:roll` away. A line with a result and
+/// no target gets no chip at all: the number is already under the reader's eyes, and a
+/// chip that restates the line is noise.
+fn roll_chip(body: &str) -> Option<crate::line::Chip> {
+    let (head, annotation) = shale_core::dice::split_annotation(body);
+    let r = match shale_core::dice::parse_roll(head) {
+        Ok(r) => r,
+        Err(error) => {
+            return Some(crate::line::Chip {
+                full: error.said().into(),
+                short: "?".into(),
+            });
+        }
+    };
+    let Some(annotation) = annotation else {
+        return Some(crate::line::Chip {
+            full: "not rolled \u{2014} :roll".into(),
+            short: "\u{2014}".into(),
+        });
+    };
+    let Some(read) = shale_core::dice::read_annotation(annotation) else {
+        // A tail that is not a well-formed result is an unrolled line with a scar on
+        // it: say so, and let `:roll` write a real one over it.
+        return Some(crate::line::Chip {
+            full: "the result on this line cannot be read \u{2014} :roll writes a new one".into(),
+            short: "?".into(),
+        });
+    };
+    let target = r.target?;
+    let said = shale_core::dice::verdict(&target, read.total);
+    Some(crate::line::Chip {
+        full: said.clone().into(),
+        short: said.into(),
     })
 }
 

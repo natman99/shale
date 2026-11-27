@@ -11,6 +11,17 @@ use crate::acts::*;
 
 use super::{EditorEvent, MarkdownEditor, View};
 
+/// What `:roll` did, in the shape the `rolls` table wants: the grammar as written
+/// (no `!r` marker, no annotation), the total, and the dice bracket contents.
+pub(crate) struct RollReport {
+    /// The expression the line asked for, exactly as written.
+    pub(crate) expr: String,
+    /// The total that was rolled.
+    pub(crate) total: i32,
+    /// The dice between the brackets, exactly as written.
+    pub(crate) dice: String,
+}
+
 impl MarkdownEditor {
     /// Status-bar hint for a half-typed command, e.g. `3d`, `2` or `df`.
     pub fn pending_hint(&self) -> String {
@@ -674,6 +685,65 @@ impl MarkdownEditor {
             self.insert_edit(&text, cx);
         }
         cx.emit(EditorEvent::AttachmentCaptured { path: rel });
+    }
+
+    /// Roll the `!r` line under the cursor and write the result back into that line
+    /// (roadmap P7.2; user ruling: dice results may mutate the source file). The edit
+    /// is an ordinary buffer edit — dirty, autosaved, and undone by `u` like any other.
+    /// Nothing here re-rolls a line that already carries a result silently: the roll
+    /// happens when the reader asks, once, and the annotation is what every later
+    /// render reads.
+    pub(crate) fn roll_at_caret(&mut self, cx: &mut Context<Self>) -> Result<RollReport, String> {
+        let (start, end, line) = {
+            let buffer = self.buffer.borrow();
+            let (row, _) = buffer.row_col(buffer.cursor());
+            let start = buffer.line_start(row);
+            let end = buffer.line_end(row);
+            (start, end, buffer.text()[start..end].to_string())
+        };
+        let Some(body) = shale_core::dice::roll_request(&line) else {
+            return Err("the cursor is not on a `!r` line".to_string());
+        };
+        let (head, _) = shale_core::dice::split_annotation(body);
+        let r = match shale_core::dice::parse_roll(head) {
+            Ok(r) => r,
+            Err(error) => return Err(error.said()),
+        };
+        let mut rng = shale_core::dice::Rng::from_clock();
+        let outcome = shale_core::dice::roll(&r, &mut rng);
+        let new_line = shale_core::dice::set_annotation(&line, &r, &outcome);
+        let before = self.buffer.borrow().change_id();
+        {
+            // One undo group: the roll is a delete and an insert, and `u` owes the
+            // reader one step back to the line as written, not half a roll.
+            let mut buffer = self.buffer.borrow_mut();
+            buffer.begin_undo_group();
+            buffer.delete_range(&self.slot, start, end);
+            buffer.insert_at(&self.slot, start, &new_line);
+            buffer.end_undo_group();
+        }
+        // Same rule as a refused paste: a read-only buffer did not change, and the
+        // caller must not record a roll that never reached a file.
+        if self.buffer.borrow().change_id() == before {
+            return Err("this buffer is read-only".to_string());
+        }
+        // Dirty, like any edit the app made on the reader's behalf — but *not* the
+        // vim `.` register: replaying a roll would insert the same numbers again,
+        // and a roll is an event, not text to paste.
+        self.mark_dirty(cx);
+        cx.notify();
+        let dice = shale_core::dice::read_annotation(
+            shale_core::dice::annotation(&outcome, &r)
+                .trim_start_matches(shale_core::dice::ARROW)
+                .trim_start(),
+        )
+        .map(|a| a.dice)
+        .unwrap_or_default();
+        Ok(RollReport {
+            expr: head.to_string(),
+            total: outcome.total,
+            dice,
+        })
     }
 
     fn refuse_paste(&mut self, reason: &str, cx: &mut Context<Self>) {

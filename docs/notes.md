@@ -463,6 +463,41 @@ the vault.
 This is not a probability calculator. Improved-crit ranges, exploding dice and rerolls are
 refused rather than invented; there are websites for that.
 
+### Rolling dice (`!r`)
+
+A line whose first word is `!r` asks Shale to **roll** the dice that follow it. Put the
+caret on the line and run `:roll` (or `:reroll` — one command; the first roll and a
+reroll are the same verb). The dice are rolled once, and the result is written into the
+line itself:
+
+```markdown
+!r 1d20+5 vs AC16 (Thane) → 17 [12, +5]
+```
+
+- **The file is the record.** The result is plain text in the note — it survives export,
+  a crash, and a deleted `shale.db`. Nothing re-rolls silently: re-opening the note reads
+  the annotation, and only `:roll` rolls. A reroll replaces the old result; the line
+  never carries two.
+- **The brackets are the dice.** Kept dice first, in the order they fell, then the
+  modifier with its sign, then a bar and the dropped dice — `4d6kh3 → 15 [6, 5, 4 | 1]`.
+  The printed numbers sum to the total, so you can check the arithmetic by eye. A
+  subtracted term shows its dice negated (`2d8-1d6 → 10 [3, 7, -5]`) for the same reason.
+- **The grammar is the `!p` one, widened**: several terms (`2d8+1d6-2`), percentile
+  (`1d%`), keep clauses, `vs AC16` / `vs DC 15` / `vs 15`, and an attribution label —
+  `(Thane)` names who rolled and means nothing else to the app.
+- **The chip says what the text cannot.** Against a target, the line's readout becomes
+  the verdict: `hits AC 16`, `fails DC 15`, `falls short of 15`. An unrolled line reads
+  `not rolled — :roll`. A rolled line with no target gets no chip at all — the number is
+  already in the line, and restating it is noise.
+- **Rolls are queryable.** Every rolled line has a row in the index's `rolls` table
+  (`note, expr, total, dice, ts`), so "every nat 1 this campaign" and per-session roll
+  history are saved queries. The table is a cache of the annotations: delete
+  `shale.db` and the rows come back from the notes, at the cost of the exact second.
+- **The roll is an ordinary edit.** It marks the note dirty, autosaves like any change,
+  and `u` takes the result back — annotation and table row both, on the next index pass.
+- **The checker stays off the line**, exactly as with `!p`: request lines are questions
+  asked of the app, not sentences.
+
 ## Properties (frontmatter)
 
 A note that opens with a `---` block has properties, and Shale reads them into the

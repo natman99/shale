@@ -12,6 +12,7 @@
 mod attachments;
 mod bar;
 mod checker;
+mod dice;
 mod edits;
 pub(crate) mod exit;
 mod gm;

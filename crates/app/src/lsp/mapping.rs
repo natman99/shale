@@ -96,13 +96,18 @@ pub(crate) fn diagnostics(params: &Value, text: &str) -> Vec<Diagnostic> {
     let frontmatter = shale_core::frontmatter::block(text).map(|block| block.bytes);
     // A `!p` line is a question asked of the app, not a sentence: `!p d20+3 vs AC16` has
     // no prose in it for the checker to have an opinion about, and its squiggle would sit
-    // on the same line as the readout. The marker test is the chip's own — the same
-    // `shale_core::dice::request` that decides where the readout is painted — so the two
-    // rules cannot drift into disagreeing about which lines are requests.
+    // on the same line as the readout. A `!r` line is the same kind of request — and its
+    // written-back result is notation, not text the checker has standing to judge. The
+    // marker test is the chip's own — the same `shale_core::dice` requests that decide
+    // where the readouts are painted — so the rules cannot drift into disagreeing about
+    // which lines are requests.
     let mut requests = Vec::new();
     let mut at = 0usize;
     for line in text.split_inclusive('\n') {
-        if shale_core::dice::request(line.trim_end()).is_some() {
+        let line = line.trim_end();
+        if shale_core::dice::request(line).is_some()
+            || shale_core::dice::roll_request(line).is_some()
+        {
             requests.push((at, at + line.len()));
         }
         at += line.len();
@@ -464,6 +469,32 @@ mod tests {
             "the request line's note is dropped and the prose line's is kept"
         );
         assert_eq!(&text[found[0].start..found[0].end], "prose");
+    }
+
+    /// A `!r` line is the same kind of request as a `!p` one, and its written-back
+    /// result is notation the checker has no standing to judge.
+    #[test]
+    fn a_note_on_a_roll_line_is_dropped_too() {
+        let text = "!r 1d20+5 vs AC16 (Thane) \u{2192} 17 [12, +5]\nmore prose\n";
+        let params = serde_json::json!({
+            "diagnostics": [
+                {
+                    "range": { "start": { "line": 0, "character": 12 }, "end": { "line": 0, "character": 17 } },
+                    "message": "Misspelled word",
+                    "code": "spelling"
+                },
+                {
+                    "range": { "start": { "line": 1, "character": 5 }, "end": { "line": 1, "character": 10 } },
+                    "message": "Misspelled word",
+                    "code": "spelling"
+                }
+            ]
+        });
+        assert_eq!(
+            diagnostics(&params, text).len(),
+            1,
+            "the roll line goes, the prose stays"
+        );
     }
 
     #[test]
