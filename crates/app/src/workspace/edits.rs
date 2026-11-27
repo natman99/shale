@@ -256,6 +256,9 @@ impl Workspace {
                 Some(n) => self.graph_local_synced(Some(n), cx),
                 None => self.graph_local_synced(Some(crate::graph::DEFAULT_LOCAL_DEPTH), cx),
             },
+            // The one GM door with an argument: the session number arrives on the
+            // command line; the bare form is dispatched as an action.
+            ex::Ex::Session(Some(n)) => self.session_command(Some(n), cx),
             ex::Ex::Unknown(word) => self.say(format!("unknown command: {word}"), cx),
             // Every one of these carries no argument, so `no_arg_command` above
             // already dispatched it as an action.
@@ -288,6 +291,8 @@ impl Workspace {
             | ex::Ex::Pin
             | ex::Ex::Graph
             | ex::Ex::GraphMode(_)
+            | ex::Ex::GmScreen
+            | ex::Ex::Session(None)
             | ex::Ex::Split
             | ex::Ex::VSplit
             | ex::Ex::WindowClose

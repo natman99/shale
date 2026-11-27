@@ -400,6 +400,12 @@ actions!(
         // `:lens` with nothing typed: ask which lens the graph should wear (P4.16 M3).
         // Setting one by name is the command line's job; this row only opens the picker.
         GraphLens,
+        // The GM toolkit (roadmap P7.4). `:gm-screen` opens the note that declares
+        // `type: gm-screen` pinned in a side pane; bare `:session` opens the
+        // highest-numbered session note (`:session <n>` carries its number through
+        // the command line, not an action).
+        GmScreen,
+        SessionLatest,
         // The graph tab's keyboard (`graph` context, roadmap P3.4 Task 7). `enter` and
         // `f` are plain names; the camera and selection keys below carry their step,
         // because the direction is decided in the keymap and one action per direction

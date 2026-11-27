@@ -1012,6 +1012,9 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::show_rename_key))
             .on_action(cx.listener(Self::show_queries))
             .on_action(cx.listener(Self::save_query_action))
+            // The GM toolkit (roadmap P7.4): the screen door and tonight's session.
+            .on_action(cx.listener(Self::gm_screen))
+            .on_action(cx.listener(Self::session_latest))
             // Agent edit review (roadmap P2.5a). Handled here rather than on the strip
             // itself because these commands are reachable from three doors at once: the
             // strip's own keys, `]a`/`[a` in the note, and the palette.

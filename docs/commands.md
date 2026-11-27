@@ -88,6 +88,8 @@ as you would type it.
 | `graph.flat` | Graph: flat | `2 (graph)` | `:graph2d` | — |
 | `graph.local` | Graph: this note's neighbourhood | `[ ] (graph)` | `:graph-local [n]`, `:loc [n]` | `[n]` |
 | `graph.global` | Graph: the whole vault | `\ (graph)` | `:graph-global` | — |
+| `gm.screen` | Open the GM screen in a side pane | — | `:gm-screen` | — |
+| `gm.session` | Open a session note | — | `:session [n]` | `[n]` |
 | `graph.projected` | Graph: 3D | `3 (graph)` | `:graph3d` | — |
 
 The palette does not list `tab.close-force`, `tab.write-close`, `app.quit-force`, `app.write-quit`, `theme.export`, `review.next`, `review.prev`, `review.accept`, `review.reject`, `review.open-note`, `review.collapse`, `tab.next`, `tab.prev`, `tab.only`, `window.only`, `tab.move`: `tab.close-force` and `tab.write-close` are the

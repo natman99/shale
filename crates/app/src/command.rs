@@ -994,6 +994,28 @@ const ALL: &[Command] = &[
         in_palette: true,
         action: Some(|| Box::new(GraphLocal(Some(0)))),
     },
+    // The GM toolkit (roadmap P7.4). The screen is found by what it declares, not
+    // by a configured name, so the row says where it lands rather than which file
+    // it is. The label carries "screen" for the palette and stays under the
+    // palette's length budget.
+    Command {
+        id: "gm.screen",
+        label: "Open the GM screen in a side pane",
+        keys: "",
+        ex: &["gm-screen"],
+        args: "",
+        in_palette: true,
+        action: Some(|| Box::new(GmScreen)),
+    },
+    Command {
+        id: "gm.session",
+        label: "Open a session note",
+        keys: "",
+        ex: &["session"],
+        args: "[n]",
+        in_palette: true,
+        action: Some(|| Box::new(SessionLatest)),
+    },
     Command {
         id: "graph.projected",
         label: "Graph: 3D",

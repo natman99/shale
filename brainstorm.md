@@ -1028,6 +1028,14 @@ build; the rest is configuration of things that already exist.
 - Only genuinely new machinery: `.shq` blocks get a `name:` so they're
   saved, composable, and referenceable. Everything else is existing
   surfaces.
+- **Shipped 2026-11-27 (P7.4), on four assumptions** (a ruling round was asked and
+  unanswered; each follows the ruling of record, and a different answer is a small
+  change): the screen is the note that **declares** `type: gm-screen` (no configured
+  name); first run **creates** a starter screen rather than refusing; the split opens
+  the screen pane **without taking the keyboard** (the screen is read, the note is
+  written); the spine keys are `[gm] campaign` + `[gm] session_folder`, and the
+  `name:` machinery the second bullet asked for already existed in the `.shq`
+  declaration. Full shape under the roadmap item.
 
 ### Agent GM assistant 🔭 (note for later — mostly already built)
 - MCP + props + rolls + graph already answer: "which NPCs haven't appeared

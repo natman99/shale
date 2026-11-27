@@ -35,6 +35,8 @@ into `.shale/` rather than reading both places. There is one config location.
 | | `args` | `["--stdio"]` | its arguments |
 | `[index]` | `enabled` | `true` | `.shale/shale.db`: notes, tags, links, word counts |
 | `[attachments]` | `folder` | `"attachments"` | where a pasted or dropped picture is written inside the vault |
+| `[gm]` | `campaign` | `""` | the name written into a new session note's `campaign:` prop (empty leaves the prop out); the GM screen itself is not named here — it is the note that declares `type: gm-screen` |
+| | `session_folder` | `"sessions"` | where `:session <n>` keeps its notes |
 | `[mcp]` | `live` | `true` | the loopback channel a window answers live questions on |
 | | `profile."<name>"` | — | an agent connection's scope: `read`, `write`, `deny`, `tools`, `review` |
 

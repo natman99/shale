@@ -593,6 +593,25 @@ link to the `.shq`, so the index and the graph know the note asked for it. If th
 open in a tab with unsaved edits, the embed answers with the program in that tab, and the
 answer is re-run when the program or the index moves rather than on every keystroke.
 
+## The GM screen and session notes
+
+`:gm-screen` — or **Open the GM screen in a side pane** in the palette — opens your GM
+screen: the note that declares itself with `type: gm-screen` in its frontmatter. There is
+no name to configure; the declaration is the finding rule. If the vault has no screen
+yet, the command starts one (`GM Screen.md`) with the declaration in place and the
+pattern written out: each `![[query]]` line on the screen asks a saved query and draws
+its answer under itself, and the answers refresh as the vault changes. The screen opens
+pinned in a new pane to the right, and the keyboard stays in the note you were reading —
+the screen is for looking at.
+
+`:session 12` opens session 12 of the campaign, and starts it if the folder does not
+have it: `sessions/Session 12.md` (the folder is `[gm] session_folder`), born with the
+spine props — `session: 12`, plus `campaign:` when `[gm] campaign` names one — so a
+saved query can read the spine: the story so far is a query over the session notes, and
+the party ledger is the same query read from the other end. A bare `:session` opens the
+highest-numbered session in the folder; with none, it says so and points at `:session 1`.
+`:session` never rewrites a session note that exists — the props are yours.
+
 ## Spelling and grammar
 
 A language server (`harper-ls --stdio` by default, named by `[spellcheck]` in

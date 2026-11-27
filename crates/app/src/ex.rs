@@ -182,6 +182,13 @@ pub(crate) enum Ex {
     /// screen, to depth `n` (M2b). One variant carrying the depth, and `graph-global` is
     /// the same request with the scope switched off.
     GraphLocal(Option<usize>),
+    /// `gm-screen` (roadmap P7.4): the note that declares `type: gm-screen`, opened
+    /// pinned in a side pane — or started, if the vault has none yet.
+    GmScreen,
+    /// `session [n]` (roadmap P7.4, the session-spine ruling): open session `n`,
+    /// creating it with its spine props when the folder does not hold it. A bare
+    /// `:session` is tonight's — the highest number the folder holds.
+    Session(Option<u32>),
     /// The panes (roadmap P3.2). vim's window commands, spelled the way vim does:
     /// `split`/`sp` stacks a second pane under this one, `vsplit`/`vs` puts one
     /// beside it, `close`/`clo` closes this pane (its notes written first), and
@@ -275,6 +282,10 @@ impl Ex {
             // row of the registry with its own words.
             Ex::GraphLocal(Some(0)) => "graph.global",
             Ex::GraphLocal(_) => "graph.local",
+            // One id for both spellings: `:session 12` is the argument form of the
+            // command bare `:session` runs.
+            Ex::GmScreen => "gm.screen",
+            Ex::Session(_) => "gm.session",
             Ex::Split => "window.split",
             Ex::VSplit => "window.vsplit",
             Ex::WindowClose => "window.close",
@@ -322,6 +333,8 @@ impl Ex {
             // Only the bare form: `:graph-local 3` carries an argument and keeps its
             // handling in the workspace.
             | Ex::GraphLocal(None)
+            | Ex::GmScreen
+            | Ex::Session(None)
             | Ex::Split
             | Ex::VSplit
             | Ex::WindowClose
@@ -521,6 +534,16 @@ pub(crate) fn parse(line: &str) -> Ex {
             },
         },
         "graph-global" => Ex::GraphLocal(Some(0)),
+        // The GM toolkit (roadmap P7.4). The screen takes no argument — it is found
+        // by what it declares, so there is nothing to name. `:session` takes a
+        // session number; anything that is not a positive number is a typo, and the
+        // bare word is tonight's session.
+        "gm-screen" if rest.is_empty() => Ex::GmScreen,
+        "session" => match rest.parse::<u32>() {
+            Ok(n) if n > 0 => Ex::Session(Some(n)),
+            _ if rest.is_empty() => Ex::Session(None),
+            _ => Ex::Unknown(format!("session {rest}")),
+        },
         // The tabs (roadmap P3.1). vim's spellings, abbreviated the way vim allows,
         // and `:tabmove` is the only one that takes a number.
         "tabnew" | "tabedit" => Ex::TabNew,
@@ -732,6 +755,8 @@ mod tests {
             Ex::YankClipboard,
             Ex::PasteClipboard,
             Ex::Review,
+            Ex::GmScreen,
+            Ex::Session(None),
         ] {
             assert!(
                 command.no_arg_command().is_some(),
@@ -754,6 +779,7 @@ mod tests {
             Ex::FocusScope("heading".into()),
             Ex::WordCount("notes".into()),
             Ex::SaveQuery("tag:monster".into()),
+            Ex::Session(Some(12)),
             Ex::Unknown("xyzzy".into()),
         ] {
             assert!(

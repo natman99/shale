@@ -68,6 +68,7 @@ mod editor_bench;
 mod embeds;
 mod exit;
 mod focus;
+mod gm;
 mod graph;
 mod images;
 mod import;

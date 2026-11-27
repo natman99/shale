@@ -103,6 +103,20 @@ from autosave, so the 2026-11-13 ruling is **superseded, never built**; the ruli
 the `ctrl-t` move are written up under that item below. What is left unstarted is what P4.16
 unblocked: the GM screen (P7.4) and canvas-as-saved-selection (P6.10).
 
+**What is being built next (refreshed 2026-11-27, later the same day).** The paragraph
+above is kept as the read it was. **P7.4 is closed the same day** — `:gm-screen` (the
+screen found by its `type: gm-screen` declaration, started when absent, opened pinned in
+a side pane without taking the keyboard) and the session spine `:session [n]` with the
+`[gm]` config keys; the full shape and the four shipped-on assumptions are under the item
+below. The other half of what P4.16 unblocked does **not** price the way that sentence
+did: P6.10 is Canvas **C3**, and Canvas C1 (the jsoncanvas viewer) and C2 (P5.6, editing)
+have never been built — no `jsoncanvas` or canvas view exists in `crates/` at all. P6.10
+is blocked on that machinery, not ready; if canvas is wanted, C1 is the next canvas step.
+What is genuinely open and unblocked: the rest of Phase 7 (P7.1 initiative tracker — the
+dice grammar and math already landed as `core/dice/` via P4.15 M1; P7.2 inline dice;
+P7.9's probability chip), P3.2's move/exchange/rotate, and the unscheduled split round
+the 2026-11-17 note above records as owed.
+
 P4.0 closed on 2026-11-08 (the hover card was its last owed item; `![[query-name]]` waits
 on P4.3 and block refs on P4.9). **P4.3a's indexing half is closed:** M1 (the parser, the
 `props` table, `:props`) and M2 (the projections — `tags`, `aliases`, and `edges` finally
@@ -2423,8 +2437,30 @@ token-pushing, no range/LOS math.
   rolls-only-in-DB was offered and declined).
 - **P7.3 Random generators** (brainstorm ✅) — the vault structure *is* the table: a
   folder of notes is a random table, frontmatter carries weights. No new table format.
-- **P7.4 GM screen** (brainstorm ✅) — mostly saved queries (P4.3) plus a pane flag;
-  the "screen" is a layout, not a feature.
+- **P7.4 GM screen — closed 2026-11-27** (brainstorm ✅) — mostly saved queries (P4.3)
+  plus a pane flag; the "screen" is a layout, not a feature. **As built:** the screen is
+  the note that *declares* itself — frontmatter `type: gm-screen`, the same `type:`
+  vocabulary the statblock free ride uses — and `:gm-screen` finds it (first in path
+  order if a vault holds two) or starts one (`GM Screen.md`, the declaration in place and
+  the `![[query]]` pattern written into the starter body, so the first run teaches its
+  own next step). It opens **pinned** (P4.13a's promise is exactly what a reference pane
+  needs) in a new pane to the right, and the **keyboard stays in the note being read** —
+  the screen is looked at, not typed into, so the split does not follow it. Already-open
+  is found, not duplicated: the window's one find rule answers when a tab holds the
+  screen. Auto-refresh was free as priced: `![[query]]` embeds already re-run when the
+  vault moves (P4.0's cache invalidation). The **session spine** (`:session [n]`) ships
+  with it: `sessions/Session <n>.md` (folder from `[gm] session_folder`), born with
+  `session:` as a bare number and `campaign:` when `[gm] campaign` names one; a bare
+  `:session` opens the folder's **highest** number, not its newest file; an existing
+  session note is opened and never rewritten. The party ledger and the story-so-far stay
+  what the ruling said: saved `.shq` files the GM writes, not code. Machinery in
+  `crates/core/src/gm.rs` (the declaration reader and the spine readers scan frontmatter
+  directly — the index is a cache and the door must work unindexed) and
+  `crates/app/src/workspace/gm.rs` (the two doors). **Assumptions shipped on** (a ruling
+  round was asked and unanswered; each follows the ruling of record and a different
+  answer is a small change): the screen is found by declaration rather than by a config
+  name; first run creates rather than refuses; the keyboard stays with the note; the
+  spine keys are `[gm] campaign` + `[gm] session_folder`.
 - **P7.5 Spotlight ledger** (brainstorm ✅) — who has been on stage recently, over the
   event log; feeds the graph's freshness glow rather than duplicating it.
 - **P7.6 Secret blocks** (brainstorm ✅) — a callout kind the agent profiles cannot

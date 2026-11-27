@@ -48,6 +48,8 @@ pub struct Config {
     #[serde(default)]
     pub attachments: AttachmentsConfig,
     #[serde(default)]
+    pub gm: GmConfig,
+    #[serde(default)]
     pub mcp: McpConfig,
 }
 
@@ -200,6 +202,34 @@ impl Default for AttachmentsConfig {
             folder: crate::attachments::attachments_rel()
                 .to_string_lossy()
                 .into_owned(),
+        }
+    }
+}
+
+/// The GM toolkit's vocabulary knobs (roadmap P7.4). The screen itself is not
+/// configured — it is the note that declares `type: gm-screen` — so this section
+/// holds only the two answers the session spine needs that the vault cannot be
+/// asked for on every command.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct GmConfig {
+    /// The campaign name written into a new session note's `campaign:` prop
+    /// (the session-spine ruling). Empty means no campaign named: the prop is
+    /// left out rather than minted empty, because an empty prop is a field the
+    /// author is always meant to fill in later.
+    pub campaign: String,
+    /// The vault-relative folder holding the session notes — the daily-notes
+    /// pattern the spine ruling names, with `Session <n>.md` as the name.
+    /// Checked like every name the app is handed: refused at the command that
+    /// tried to use it, not repaired at the door.
+    pub session_folder: String,
+}
+
+impl Default for GmConfig {
+    fn default() -> Self {
+        Self {
+            campaign: String::new(),
+            session_folder: "sessions".to_string(),
         }
     }
 }
@@ -439,6 +469,15 @@ enabled = true
 # overwrites a file that is already there — a name in use gets a `-2` on the end.
 folder = "attachments"
 
+[gm]
+# The GM toolkit's vocabulary (roadmap P7.4). The GM screen is not named here: it
+# is the note that declares `type: gm-screen` in its frontmatter, and `:gm-screen`
+# finds it (or starts one). These two keys answer for the session spine:
+# `campaign` is written into a new session note's `campaign:` prop (empty leaves
+# the prop out), and `session_folder` is where `:session <n>` keeps its notes.
+campaign = ""
+session_folder = "sessions"
+
 [mcp]
 # The live channel an MCP client can ask about while the window is open: which note
 # is open, where the cursor and selection are, the jump chain. It listens on
@@ -633,6 +672,26 @@ mod tests {
 
         // The starter names the key, so a fresh vault shows the reader it exists.
         assert!(Config::starter().contains("folder = \"attachments\""));
+    }
+
+    /// The GM toolkit's two spine keys (roadmap P7.4). The screen is not a key —
+    /// it is the note that declares `type: gm-screen` — so the only answers here
+    /// are the campaign name (empty leaves the prop out of a new session note)
+    /// and the session folder. The starter names both.
+    #[test]
+    fn the_gm_spine_keys_are_configurable() {
+        let cfg = Config::from_toml("").unwrap();
+        assert_eq!(cfg.gm.campaign, "");
+        assert_eq!(cfg.gm.session_folder, "sessions");
+
+        let cfg = Config::from_toml(
+            "[gm]\ncampaign = \"Curse of Strahd\"\nsession_folder = \"games/curse\"\n",
+        )
+        .unwrap();
+        assert_eq!(cfg.gm.campaign, "Curse of Strahd");
+        assert_eq!(cfg.gm.session_folder, "games/curse");
+
+        assert!(Config::starter().contains("session_folder = \"sessions\""));
     }
 
     /// A profile is a named table under `[mcp.profile]`, and the keys it does not

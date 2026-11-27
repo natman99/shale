@@ -582,6 +582,11 @@ impl Workspace {
             .map(|tab| tab.path().map(|p| p.to_path_buf()))
             .collect()
     }
+    /// Which tabs of one pane are pinned (roadmap P7.4: the GM screen's tab is).
+    #[cfg(test)]
+    pub(crate) fn pane_tab_pinned(&self, pix: usize) -> Vec<bool> {
+        self.panes[pix].tabs.iter().map(|tab| tab.pinned).collect()
+    }
     /// Which tab one pane shows.
     /// The root split's shape: `leaf`, `row` or `col` — enough for a test to
     /// check that `s` stacked and `v` tiled sideways.

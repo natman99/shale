@@ -14,6 +14,7 @@ mod bar;
 mod checker;
 mod edits;
 pub(crate) mod exit;
+mod gm;
 mod graph;
 pub(crate) mod index;
 mod jumps;

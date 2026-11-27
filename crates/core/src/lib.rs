@@ -13,6 +13,7 @@ pub mod fold;
 pub mod frontmatter;
 pub mod fuzzy;
 pub mod glob;
+pub mod gm;
 pub mod graph;
 pub mod lens;
 pub mod live;
