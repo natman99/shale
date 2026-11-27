@@ -635,7 +635,7 @@ impl MarkdownEditor {
         match vault.capture(
             &image.bytes,
             None,
-            &shale_core::attachments::attachments_rel(),
+            &self.attachment_folder,
             image.format.extension(),
             when,
         ) {

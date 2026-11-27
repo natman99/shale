@@ -633,6 +633,16 @@ impl Workspace {
     pub(crate) fn graph_built(&self) -> bool {
         self.graph.is_some()
     }
+    /// What kind of node the graph index carries for a vault-relative path, and how
+    /// many edges it has — how a test checks that a picture the vault just captured
+    /// joined the picture as an **attachment** with the note that asked for it on the
+    /// edge, rather than as a ghost or not at all (roadmap P4.12 M5).
+    #[cfg(test)]
+    pub(crate) fn graph_node(&self, path: &str) -> Option<(shale_core::graph::NodeKind, u32)> {
+        let graph = self.graph.as_ref()?;
+        let node = graph.node_for_path(path)?;
+        Some((graph.meta(node).kind, graph.degree(node)))
+    }
     /// Open the graph the way `space g` does, but without a keystroke. A simulated
     /// keystroke pumps gpui's test executor, which lands the background scan before the
     /// test can see the gap between the tab opening and the picture arriving.

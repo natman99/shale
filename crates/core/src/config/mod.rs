@@ -46,6 +46,8 @@ pub struct Config {
     #[serde(default)]
     pub index: IndexConfig,
     #[serde(default)]
+    pub attachments: AttachmentsConfig,
+    #[serde(default)]
     pub mcp: McpConfig,
 }
 
@@ -176,6 +178,29 @@ pub struct IndexConfig {
 impl Default for IndexConfig {
     fn default() -> Self {
         Self { enabled: true }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AttachmentsConfig {
+    /// The vault-relative folder a pasted or dropped picture is written into
+    /// (roadmap P4.12). `attachments` by default: one predictable folder, which is
+    /// what the graph's attachment nodes and a reader hunting for a file both expect.
+    ///
+    /// It is checked like any name the app is handed: it cannot be empty and cannot
+    /// reach into a dot-folder, and a value that fails is said at the capture that
+    /// tried to use it rather than at the door.
+    pub folder: String,
+}
+
+impl Default for AttachmentsConfig {
+    fn default() -> Self {
+        Self {
+            folder: crate::attachments::attachments_rel()
+                .to_string_lossy()
+                .into_owned(),
+        }
     }
 }
 
@@ -408,6 +433,12 @@ hover_aliased = true
 # it say so rather than guessing.
 enabled = true
 
+[attachments]
+# Where a pasted or dropped picture is written inside the vault. One folder,
+# vault-relative; it cannot be empty and cannot start with a dot. A capture never
+# overwrites a file that is already there — a name in use gets a `-2` on the end.
+folder = "attachments"
+
 [mcp]
 # The live channel an MCP client can ask about while the window is open: which note
 # is open, where the cursor and selection are, the jump chain. It listens on
@@ -585,6 +616,23 @@ mod tests {
 
         let cfg = Config::from_toml("[mcp]\nlive = false\n").unwrap();
         assert!(!cfg.mcp.live);
+    }
+
+    /// Captured attachments go to `attachments/` unless the vault names another
+    /// folder (roadmap P4.12 M5). The value is a plain string here — the folder
+    /// rules (not empty, no dot-folder) belong to the capture that writes with it,
+    /// so a bad value is said at the paste that tried to use it rather than being
+    /// silently replaced at the door.
+    #[test]
+    fn the_attachment_folder_is_configurable() {
+        let cfg = Config::from_toml("").unwrap();
+        assert_eq!(cfg.attachments.folder, "attachments");
+
+        let cfg = Config::from_toml("[attachments]\nfolder = \"assets/pics\"\n").unwrap();
+        assert_eq!(cfg.attachments.folder, "assets/pics");
+
+        // The starter names the key, so a fresh vault shows the reader it exists.
+        assert!(Config::starter().contains("folder = \"attachments\""));
     }
 
     /// A profile is a named table under `[mcp.profile]`, and the keys it does not

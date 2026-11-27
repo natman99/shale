@@ -281,7 +281,12 @@ impl Workspace {
         // applied here, so a tab opened at any point in the session starts with the
         // settings the session is already using.
         editor.update(cx, |editor, cx| {
-            editor.set_vault(Rc::clone(&self.vault), self.attachments.clone(), cx);
+            editor.set_vault(
+                Rc::clone(&self.vault),
+                self.attachments.clone(),
+                Path::new(&self.config.attachments.folder),
+                cx,
+            );
             editor.set_notes(Rc::clone(&self.notes), cx);
             editor.set_query_db(self.db.clone(), cx);
             // A tab that has no path yet can still hold `![[embeds]]`: they resolve

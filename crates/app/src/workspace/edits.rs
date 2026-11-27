@@ -728,7 +728,12 @@ impl Workspace {
             let notes = self.entries.clone();
             editor.update(cx, |editor, cx| {
                 editor.set_known_links(self.known.clone(), cx);
-                editor.set_vault(Rc::clone(&vault), self.attachments.clone(), cx);
+                editor.set_vault(
+                    Rc::clone(&vault),
+                    self.attachments.clone(),
+                    Path::new(&self.config.attachments.folder),
+                    cx,
+                );
                 editor.set_notes(Rc::clone(&self.notes), cx);
                 // The disk moved, so every embed body this note is showing is a guess
                 // about another file (roadmap P4.0a). `set_embed_context` refreshes the

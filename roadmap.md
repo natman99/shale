@@ -92,6 +92,16 @@ canvas-as-saved-selection (P6.10). One item the user keeps asking for is still u
 **P4.12 attachment capture** — P4.10 trash shipped 2026-11-19. `ctrl-t` scratch tabs are ruled in full (2026-11-13) and
 genuinely unbuilt — `ctrl-t` still duplicates the current note.
 
+**What is being built next (refreshed 2026-11-27).** The paragraph above is kept as the
+read it was. Since it was written: **P4.12 is closed** (M5 landed 2026-11-27 — the
+`[attachments] folder` key, `docs/`, and the graph proof), and a startup bug is fixed on
+the way: a remembered vault that refuses — a lock that will not clear, a config that will
+not parse — now hands over to the vault picker instead of ending the run (EDGE-V20). What
+is left unstarted is the same two things: **`ctrl-t` scratch tabs**, whose 2026-11-13
+ruling exists only as a sentence in this file — the ruling text itself is nowhere in the
+repo, so the first commit owes it a numbered item and a written ruling — and the consumers
+P4.16 unblocked, the GM screen (P7.4) and canvas-as-saved-selection (P6.10).
+
 P4.0 closed on 2026-11-08 (the hover card was its last owed item; `![[query-name]]` waits
 on P4.3 and block refs on P4.9). **P4.3a's indexing half is closed:** M1 (the parser, the
 `props` table, `:props`) and M2 (the projections — `tags`, `aliases`, and `edges` finally
@@ -1721,8 +1731,15 @@ edges, query nodes, MCP canvas tools) is P6.10.
   paragraph is not drawn as a picture, and a `|alias` suffix reads as "no size".
   **M1–M4 shipped 2026-11-19→21** (`attachment-plan.md`): the seam, the paste, the drop,
   and both leftovers — an embed inside a sentence now paints the picture over a *room* of
-  blank columns, and an alias keeps the size. Open: **M5**, the `[attachments]` config
-  keys, `docs/`, and the graph's attachment nodes.
+  blank columns, and an alias keeps the size. **M5 closed 2026-11-27: P4.12 is closed.**
+  `[attachments] folder` in `.shale/config.toml` (default `attachments`) is the one answer
+  both capture doors read, and the starter names it; a folder the vault cannot write is
+  said at the paste that tried to use it rather than repaired at the door. `docs/` follows,
+  including a correction: `docs/notes.md` still claimed an embed in the middle of a
+  sentence was unbuilt a week after M4 shipped it. The graph half was already wired —
+  `note_captured` refreshes the file list the scan resolves against — so what it owed was
+  the proof: a captured picture is an attachment node with the note that asked for it on
+  the edge.
 - **P4.13 Sidebar — outline, links, tags, properties** (brainstorm ✅). **Added by the
   audit; reshaped by the sidebar round of 2026-11-11 from "an outline pane" into a strip
   that answers four questions about one note.** A fixed strip on the **right**, opposite

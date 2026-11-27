@@ -486,3 +486,160 @@ fn a_read_only_note_takes_no_dropped_picture(cx: &mut TestAppContext) {
     let said = status(&window, cx);
     assert!(said.contains("read-only"), "{said}");
 }
+
+// ---------------------------------------------------------------- M5: the folder the vault names
+
+/// What a folder of the vault holds, vault-relative. The `attached` helper above
+/// reads the default folder; a test about a *named* folder has to read the folder
+/// the config named, or it passes by looking in the wrong place.
+fn attached_under(dir: &std::path::Path, folder: &str) -> Vec<String> {
+    let mut found: Vec<String> = std::fs::read_dir(dir.join(folder))
+        .ok()
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| entry.ok())
+        .filter(|entry| entry.path().is_file())
+        .map(|entry| format!("{folder}/{}", entry.file_name().to_string_lossy()))
+        .collect();
+    found.sort();
+    found
+}
+
+/// A vault that names its own attachment folder gets the file **there**, and the
+/// embed spells that path — the folder is one decision, told once, and both the
+/// file and the note repeat it (roadmap P4.12 M5).
+#[gpui::test]
+fn a_configured_folder_is_where_a_pasted_picture_lands(cx: &mut TestAppContext) {
+    let mut config = test_config();
+    config.index.enabled = false;
+    config.attachments.folder = "assets/pics".to_string();
+    let (dir, window) = workspace_with(cx, &["Note.md"], config);
+    open_note(&window, cx, "Note.md");
+    let cx = &mut VisualTestContext::from_window(window.into(), cx);
+
+    put_picture(cx, ImageFormat::Png, PNG);
+    cx.simulate_keystrokes("ctrl-shift-v");
+    cx.run_until_parked();
+
+    let landed = attached_under(dir.path(), "assets/pics");
+    assert_eq!(
+        landed.len(),
+        1,
+        "the file landed in the named folder: {landed:?}"
+    );
+    assert!(
+        attached(dir.path()).is_empty(),
+        "and not in the default folder as well"
+    );
+    let rel = landed[0].clone();
+    assert!(
+        note_text(&window, cx).contains(&format!("![[{rel}]]")),
+        "the embed spells the folder the file is actually in: {:?}",
+        note_text(&window, cx)
+    );
+    assert_eq!(status(&window, cx), format!("attached {rel}"));
+}
+
+/// The same folder answers a drop as answers a paste: one config key, one answer,
+/// whichever way the picture arrived.
+#[gpui::test]
+fn a_configured_folder_catches_a_dropped_picture_too(cx: &mut TestAppContext) {
+    let mut config = test_config();
+    config.index.enabled = false;
+    config.attachments.folder = "pics".to_string();
+    let (dir, window) = workspace_with(cx, &["Note.md"], config);
+    open_note(&window, cx, "Note.md");
+    let cx = &mut VisualTestContext::from_window(window.into(), cx);
+
+    let outside = tempfile::tempdir().unwrap();
+    let src = outside.path().join("keep-map.png");
+    std::fs::write(&src, PNG).unwrap();
+    drop_on_note(cx, &[src]);
+
+    let landed = attached_under(dir.path(), "pics");
+    assert_eq!(landed.len(), 1, "the drop honored the folder: {landed:?}");
+    assert!(
+        note_text(&window, cx).contains(&format!("![[{}]]", landed[0])),
+        "and the embed spells it: {:?}",
+        note_text(&window, cx)
+    );
+}
+
+/// A folder the vault cannot write — a dot-folder, which is where Shale keeps its
+/// own files — is said at the paste that tried to use it. The config is not
+/// silently repaired at the door: the reader gets the sentence where the key was
+/// pressed, and nothing is written anywhere.
+#[gpui::test]
+fn a_folder_that_cannot_be_written_is_said_at_the_paste(cx: &mut TestAppContext) {
+    let mut config = test_config();
+    config.index.enabled = false;
+    config.attachments.folder = ".shale/pics".to_string();
+    let (dir, window) = workspace_with(cx, &["Note.md"], config);
+    open_note(&window, cx, "Note.md");
+    let cx = &mut VisualTestContext::from_window(window.into(), cx);
+
+    put_picture(cx, ImageFormat::Png, PNG);
+    cx.simulate_keystrokes("ctrl-shift-v");
+    cx.run_until_parked();
+
+    assert!(
+        attached(dir.path()).is_empty(),
+        "nothing landed in the default folder instead"
+    );
+    assert!(
+        !dir.path().join(".shale/pics").exists(),
+        "and nothing was written into the dot-folder"
+    );
+    let text = note_text(&window, cx);
+    assert!(
+        !text.contains("![[["),
+        "and the note gained no embed: {text:?}"
+    );
+    let said = status(&window, cx);
+    assert!(
+        said.contains("not attached"),
+        "the paste said why it did not happen: {said}"
+    );
+}
+
+/// The graph half of M5: a captured picture is a **file the vault owns**, so the
+/// next graph scan draws it as an attachment node with the note that asked for it
+/// on the edge — not a ghost, and not missing. The chain is the whole point:
+/// capture wrote the file, `note_captured` refreshed the file list, and the scan
+/// read the embed off the saved note.
+#[gpui::test]
+fn a_captured_picture_joins_the_graph_as_an_attachment(cx: &mut TestAppContext) {
+    let (dir, window) = workspace(cx, &["Note.md"]);
+    open_note(&window, cx, "Note.md");
+    let clock = Clock(cx.executor());
+    let cx = &mut VisualTestContext::from_window(window.into(), cx);
+
+    put_picture(cx, ImageFormat::Png, PNG);
+    cx.simulate_keystrokes("ctrl-shift-v");
+    // Autosave writes the note, so the embed the paste inserted is on disk for
+    // the scan to read.
+    clock.pause(cx, Duration::from_millis(2_100));
+
+    let landed = attached(dir.path());
+    assert_eq!(landed.len(), 1, "the picture was captured: {landed:?}");
+
+    window
+        .update(cx, |ws, _window, cx| ws.open_graph_now(cx))
+        .unwrap();
+    cx.run_until_parked();
+
+    let node = window
+        .update(cx, |ws, _window, _cx| ws.graph_node(&landed[0]))
+        .unwrap();
+    assert_eq!(
+        node,
+        Some((shale_core::graph::NodeKind::Attachment, 1)),
+        "the picture is an attachment node joined to the note that asked for it"
+    );
+    assert!(
+        std::fs::read_to_string(dir.path().join("Note.md"))
+            .unwrap()
+            .contains(&format!("![[{}]]", landed[0])),
+        "the edge is real because the embed is on disk"
+    );
+}

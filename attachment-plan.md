@@ -137,7 +137,18 @@ workspace entity instead re-enters its own update and gpui refuses the borrow.
   line's other text stays text), and `|alias` keeps the picture at its size instead of
   losing it.
 - **M5 — config, docs, graph.** The `[attachments]` keys, `docs/` following, and the graph's
-  attachment nodes fed by what capture wrote.
+  attachment nodes fed by what capture wrote. **Shipped 2026-11-27.** One key,
+  `[attachments] folder`, default `attachments`, named in the starter; both doors (paste
+  and drop) read it, and the embed spells whatever it says. The value is checked by the
+  capture that writes with it, not by the parser: a dot-folder or an empty one is said at
+  the paste, nothing is written, and the config is not silently repaired behind the
+  reader's back. The graph needed no new machinery — `note_captured` already refreshes the
+  file list the scan resolves embeds against — so the milestone's graph half is the test
+  that says so. Two things worth keeping: the folder rules live in *one* place
+  (`checked_rel` + `guard_unprotected` in `Vault::capture`), so a config value cannot be
+  valid at parse time and refused at write time; and `docs/notes.md` carried a "not built
+  yet" line for M4's inline embeds a week after M4 shipped — a shipped milestone owes its
+  docs sentence in the same round, or the next reader prices the feature as missing.
 
 ## Known gaps to write down rather than fix
 

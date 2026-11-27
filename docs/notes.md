@@ -274,10 +274,13 @@ A line that is nothing but an embed like that is drawn as the picture.
 
 Pasting a picture off the system clipboard (`ctrl-shift-v`) writes it into the vault
 and puts that line on the row below the caret. The file lands in `attachments/` at
-the vault root, named for the moment it arrived and the name it arrived with. A
-capture never overwrites a file that is already there — a second copy of the same
+the vault root — or in whatever folder `[attachments] folder` names in
+`.shale/config.toml` — named for the moment it arrived and the name it arrived with.
+A capture never overwrites a file that is already there — a second copy of the same
 picture gets a `-2` on the end — and a picture that arrives with no name of its own
-is named for what it is: eight digits of a hash of its bytes.
+is named for what it is: eight digits of a hash of its bytes. A folder the vault
+cannot write (a dot-folder, where Shale keeps its own files) is said at the paste
+that tried to use it, and nothing is written.
 
 A format Shale cannot draw is refused rather than filed away: the status line says
 what was refused and nothing is written. A read-only note is refused the same way,
@@ -290,9 +293,16 @@ half taking a picture is the left half's note. Dropping the same file in the fil
 tree instead files it in a folder and asks nothing of any note: the tree answers
 "where does this live", the note answers "this note wants it".
 
-What is not built yet is an embed in the middle of a sentence: a captured picture
-always gets a line to itself, because that is the line the renderer draws as a
-picture.
+An embed in the middle of a sentence is drawn too: the picture takes a **room** —
+blank columns measured from its width — where its own source hides, the sentence
+flows around it rather than under it, and clicking inside the room brings the source
+back on the row the caret is editing. A size survives an alias, so
+`![[keep.png|the map|300]]` is 300 wide and called *the map*. A captured picture
+still gets a line to itself, which is the line the renderer has always drawn.
+
+Whatever the folder, a picture a note asks for joins the **graph** as an attachment
+node, with the note that asked for it on the edge: the file is a file the vault owns,
+not a decoration on one note.
 
 ## Finding things
 

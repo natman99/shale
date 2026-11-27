@@ -84,7 +84,7 @@ impl Workspace {
             match self.vault.capture(
                 &bytes,
                 Some(&name),
-                &shale_core::attachments::attachments_rel(),
+                Path::new(&self.config.attachments.folder),
                 &ext,
                 std::time::SystemTime::now(),
             ) {

@@ -23,7 +23,7 @@ mod wrap;
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use crate::note::Note;
@@ -342,6 +342,10 @@ pub struct MarkdownEditor {
     /// against. `None` until the workspace supplies one, which is how the
     /// headless tests run without a vault (and without images).
     vault: Option<Rc<Vault>>,
+    /// Where this vault keeps captured attachments (`[attachments] folder`,
+    /// roadmap P4.12 M5) — the folder a pasted picture is written into. Carried
+    /// beside the vault because a capture is a vault decision the note makes.
+    attachment_folder: std::path::PathBuf,
     /// The vault index a query note's program runs against. The same `Db` the window
     /// runs `:query` with, so the file's table and the picker's rows are one answer
     /// from one read-only door — there is no second runner for agents or views to
@@ -601,6 +605,7 @@ impl MarkdownEditor {
             chip_cache: None,
             links: Vec::new(),
             vault: None,
+            attachment_folder: shale_core::attachments::attachments_rel(),
             db: None,
             answer: None,
             embed_answers: HashMap::new(),
@@ -1104,10 +1109,12 @@ impl MarkdownEditor {
         &mut self,
         vault: Rc<Vault>,
         attachments: Vec<VaultEntry>,
+        attachment_folder: &Path,
         cx: &mut Context<Self>,
     ) {
         self.vault = Some(vault);
         self.attachments = attachments;
+        self.attachment_folder = attachment_folder.to_path_buf();
         cx.notify();
     }
 

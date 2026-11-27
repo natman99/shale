@@ -34,6 +34,7 @@ into `.shale/` rather than reading both places. There is one config location.
 | | `command` | `"harper-ls"` | the language server to run |
 | | `args` | `["--stdio"]` | its arguments |
 | `[index]` | `enabled` | `true` | `.shale/shale.db`: notes, tags, links, word counts |
+| `[attachments]` | `folder` | `"attachments"` | where a pasted or dropped picture is written inside the vault |
 | `[mcp]` | `live` | `true` | the loopback channel a window answers live questions on |
 | | `profile."<name>"` | — | an agent connection's scope: `read`, `write`, `deny`, `tools`, `review` |
 
