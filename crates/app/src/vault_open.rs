@@ -106,6 +106,13 @@ pub(crate) struct VaultOpen {
     _events: Option<gpui::Subscription>,
     /// The name field's events, while it is open.
     _prompt_events: Option<gpui::Subscription>,
+    /// The vault is open and this screen's job is done, but its window waits for the
+    /// keyboard to leave before closing. gpui's Linux key-repeat timer fires into
+    /// whatever window holds keyboard focus, and destroying this one mid-repeat skips
+    /// the keyboard `leave` that would kill the timer — the repeats then walk into the
+    /// vault window that takes focus (the ghost `j` of a scroll held at confirm-time).
+    /// Losing focus is the safe moment to go: by then the `leave` has landed.
+    pending_close: bool,
     /// What the last frame drew as its line, for the tests that read the screen off the
     /// frame rather than off the fields.
     #[cfg(test)]
@@ -142,6 +149,7 @@ impl VaultOpen {
             prompt: None,
             _events: None,
             _prompt_events: None,
+            pending_close: false,
             #[cfg(test)]
             drawn: std::cell::RefCell::new(None),
         };
@@ -185,7 +193,7 @@ impl VaultOpen {
         }
         // A choice that worked retires the explanation it was made under.
         self.reason = None;
-        self.close(cx);
+        self.retire(cx);
     }
 
     /// The desktop's folder dialog. Cancelled, or no portal on this desktop: silence, and
@@ -209,7 +217,7 @@ impl VaultOpen {
                 .update(|cx| vaults::open_vault_window(&path, vaults::OpenOptions::default(), cx));
             match opened {
                 Ok(_window) => {
-                    let _ = this.update(cx, |this, cx| this.close(cx));
+                    let _ = this.update(cx, |this, cx| this.retire(cx));
                 }
                 Err(e) => {
                     let _ = this.update(cx, |this, cx| {
@@ -294,7 +302,7 @@ impl VaultOpen {
         self.prompt = None;
         self._prompt_events = None;
         self.reason = None;
-        self.close(cx);
+        self.retire(cx);
     }
 
     /// Move the keyboard to the name field. Deferred, because this runs from inside a
@@ -326,6 +334,16 @@ impl VaultOpen {
                 window.focus(&focus, cx);
             });
         });
+    }
+
+    /// The vault window is up: this screen is done, and it goes once the keyboard has
+    /// moved to that window. Closing while this one still holds the keyboard would
+    /// destroy it under a keystroke repeat in flight — gpui's repeat timer follows
+    /// focus, and a destroyed window never gets the `leave` that stops it — handing
+    /// those repeats to the new vault window. See `pending_close`.
+    fn retire(&mut self, cx: &mut Context<VaultOpen>) {
+        self.pending_close = true;
+        cx.notify();
     }
 
     /// Close this window. Deferred, because the close usually runs from inside this
@@ -382,7 +400,14 @@ impl VaultOpen {
 }
 
 impl Render for VaultOpen {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // A finished screen closes on the frame that finds the keyboard gone: the
+        // focus change is what makes the close safe (see `pending_close`). If the
+        // window manager never moves focus, the screen stays — and `escape` still
+        // closes it, which is the same deal the switcher makes with its asking window.
+        if self.pending_close && !window.is_window_active() {
+            self.close(cx);
+        }
         let palette = self.palette.as_ref();
         // A refusal outranks the reason it happened under, and takes the colour the palette
         // keeps for a broken thing; the reason itself is quiet text, because it explains

@@ -151,10 +151,12 @@ pub(crate) fn diagnostics(params: &Value, text: &str) -> Vec<Diagnostic> {
         if frontmatter.is_some_and(|(open, close)| open <= start && end <= close) {
             continue;
         }
-        if requests
-            .iter()
-            .any(|&(from, to)| from <= start && end <= to)
-        {
+        // Overlap, not containment: harper reads a paragraph as one sentence, so a
+        // note can start on the request line and end in the prose below it (or bleed
+        // back onto it from above). A squiggle that touches a request line is the
+        // checker judging the request — dropped. Prose notes that stay clear of the
+        // line are kept whole.
+        if requests.iter().any(|&(from, to)| start < to && from < end) {
             continue;
         }
         if names.iter().any(|&(from, to)| from <= start && end <= to) {
@@ -495,6 +497,35 @@ mod tests {
             1,
             "the roll line goes, the prose stays"
         );
+    }
+
+    /// Harper reads a paragraph as one sentence, so its note can start on the `!r`
+    /// line and end in the prose below. Containment would keep that note and paint
+    /// its squiggle across the request; anything touching a request line goes.
+    #[test]
+    fn a_note_straddling_a_roll_line_is_dropped() {
+        let text = "!r 1d20+5 vs AC16\nand the prose runs on\n";
+        let params = serde_json::json!({
+            "diagnostics": [
+                {
+                    "range": { "start": { "line": 0, "character": 3 }, "end": { "line": 1, "character": 8 } },
+                    "message": "Unclear sentence",
+                    "code": "word-presence"
+                },
+                {
+                    "range": { "start": { "line": 1, "character": 14 }, "end": { "line": 1, "character": 19 } },
+                    "message": "Misspelled word",
+                    "code": "spelling"
+                }
+            ]
+        });
+        let found = diagnostics(&params, text);
+        assert_eq!(
+            found.len(),
+            1,
+            "the straddling note goes and the prose-only note stays"
+        );
+        assert_eq!(&text[found[0].start..found[0].end], "runs ");
     }
 
     #[test]

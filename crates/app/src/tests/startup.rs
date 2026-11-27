@@ -190,6 +190,61 @@ fn choosing_a_vault_opens_it_and_retires_the_screen(cx: &mut TestAppContext) {
     );
 }
 
+/// The screen's window waits for the keyboard before it goes. gpui's Linux
+/// key-repeat timer fires into whatever window holds focus, and a window destroyed
+/// mid-repeat never gets the keyboard `leave` that kills the timer — the repeats
+/// then walk into the vault window that takes focus (the ghost `j` of a scroll held
+/// at confirm-time). Losing focus is the safe close: the `leave` has landed by then.
+#[gpui::test]
+fn the_screen_waits_for_the_keyboard_before_it_goes(cx: &mut TestAppContext) {
+    let store = tempfile::tempdir().unwrap();
+    let store = store.path().join("recent.json");
+    setup(cx, &store);
+    let (_k, alpha) = vault_dir("alpha");
+    remember(&store, std::slice::from_ref(&alpha));
+
+    let window = cx
+        .update(|cx| vault_open::open_startup_window(None, cx))
+        .unwrap();
+    // The screen holds the keyboard, the way it does in a live session.
+    cx.update(|cx| window.update(cx, |_this, window, _cx| window.activate_window()))
+        .unwrap();
+    cx.run_until_parked();
+
+    let mut vcx = VisualTestContext::from_window(window.into(), cx);
+    vcx.simulate_keystrokes("enter");
+    vcx.run_until_parked();
+
+    let opened = cx.update(|cx| vaults::open_vaults(cx));
+    assert_eq!(
+        opened,
+        vec![alpha.canonicalize().unwrap()],
+        "the vault the row named is now a window"
+    );
+    assert!(
+        cx.update(|cx| vaults::has_startup_window(cx)),
+        "the screen waits while it still holds the keyboard: closing it here would \
+         destroy the window under a repeat in flight"
+    );
+
+    // The keyboard moves to the vault window — the safe moment arrives.
+    let vault_window = cx
+        .update(|cx| {
+            cx.windows()
+                .into_iter()
+                .filter(|w| w.window_id() != window.window_id())
+                .find_map(|w| w.downcast::<crate::workspace::Workspace>())
+        })
+        .expect("the vault window");
+    cx.update(|cx| vault_window.update(cx, |_ws, window, _cx| window.activate_window()))
+        .unwrap();
+    cx.run_until_parked();
+    assert!(
+        !cx.update(|cx| vaults::has_startup_window(cx)),
+        "and the screen goes once the keyboard has moved"
+    );
+}
+
 /// A vault another Shale holds: the screen stays, and says why, in the colour it keeps
 /// for a broken thing. The keyboard stays where the failure happened.
 #[gpui::test]
