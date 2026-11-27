@@ -82,6 +82,13 @@ the no-path case, which is the desktop case.
   simply shows fewer rows next time.
 - **EDGE-V19** Gone folders are filtered out of the picker's rows but stay in the file: a
   drive that comes back comes back with its vault.
+- **EDGE-V20** A remembered vault that claims fine and *then* refuses — the claim lost
+  between the pre-GUI claim and the open, a config that will not parse, a folder that
+  stopped being a vault mid-second — hands over to the picker with the refusal as its
+  reason, rather than ending the run. The claim-refused path already answered this way
+  (EDGE-V3); this is the same answer for every other way a remembered vault can refuse.
+  A stale lock on one test vault had made the app unlaunchable with no way to pick
+  another (`open_remembered`, `vault_open.rs`).
 
 ## Not here
 

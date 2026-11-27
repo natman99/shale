@@ -212,13 +212,19 @@ fn main() -> Result<()> {
         exit::spawn_watcher(termination_watcher, cx);
         if let Some((root, claim)) = opened {
             vaults::seed_claim(root.clone(), claim, cx);
-            if let Err(e) = vaults::open_vault_window(&root, options, cx) {
-                // The window is the app: no window, no app. The reason goes to the
-                // terminal the command came from. `quit` cannot end a run that never
-                // opened a window, so the process ends directly — nothing is open to
-                // clean up.
-                eprintln!("shale: {e:#}");
-                std::process::exit(1);
+            match vault_open::open_remembered(&root, options, cx) {
+                Ok(vault_open::Opened::Vault) => {}
+                // The remembered vault refused to open — a lock that will not clear, a
+                // config that will not parse, a folder that stopped being a vault. The
+                // screen is up and says why; the line goes to the terminal too, for a run
+                // started from one. This is not a dead run: the screen is the way to the
+                // vault that *will* open.
+                Ok(vault_open::Opened::Asked { said }) => eprintln!("shale: {said}"),
+                Err(e) => {
+                    // Even the screen would not open. Nothing is left to show.
+                    eprintln!("shale: {e:#}");
+                    std::process::exit(1);
+                }
             }
         } else if let Err(e) = vault_open::open_startup_window(ask.flatten(), cx) {
             eprintln!("shale: {e:#}");

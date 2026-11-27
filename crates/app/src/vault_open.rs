@@ -570,3 +570,40 @@ pub(crate) fn open_startup_window(
     vaults::set_startup_window(window, cx);
     Ok(window)
 }
+
+/// How opening the vault the startup plan named ended.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Opened {
+    /// The vault is on screen.
+    Vault,
+    /// It refused, and the screen is asking instead. `said` is the refusal, which the
+    /// screen already carries; the caller only echoes it where the command came from.
+    Asked { said: String },
+}
+
+/// Open the vault the plan named — and if it refuses, open the screen that asks for
+/// another one, with the refusal as its reason.
+///
+/// The fallback is the whole point of this function. A remembered vault that will not
+/// open — a lock that will not clear, a config that will not parse, a folder that stopped
+/// being a vault between the plan and now — is a vault the user has to be able to
+/// *leave*, and a process that exits hands them no way to reach the one they meant. The
+/// claim path in `main` already answers this way; this is the same answer for every
+/// other reason a vault can refuse.
+///
+/// `Err` is only for the screen itself failing to open: then there is nothing left to
+/// show, and the run really is over.
+pub(crate) fn open_remembered(
+    root: &Path,
+    options: vaults::OpenOptions,
+    cx: &mut App,
+) -> anyhow::Result<Opened> {
+    match vaults::open_vault_window(root, options, cx) {
+        Ok(_window) => Ok(Opened::Vault),
+        Err(e) => {
+            let said = format!("{e:#}");
+            open_startup_window(Some(said.clone()), cx)?;
+            Ok(Opened::Asked { said })
+        }
+    }
+}

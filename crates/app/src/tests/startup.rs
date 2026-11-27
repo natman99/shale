@@ -229,6 +229,103 @@ fn a_vault_held_by_another_shale_is_said_and_the_screen_stays(cx: &mut TestAppCo
     assert!(cx.update(|cx| vaults::open_vaults(cx)).is_empty());
 }
 
+/// The remembered vault refuses at startup — a lock that will not clear, a folder that
+/// stopped being a vault — and the run does not die with it: `open_remembered` answers
+/// with the screen instead, carrying the refusal as its reason. This is the shape of the
+/// bug where one stale lock on a test vault made the app unlaunchable: with no way to
+/// pick another vault, the only fix was to delete the lock by hand.
+#[cfg(windows)]
+#[gpui::test]
+fn a_remembered_vault_that_refuses_hands_over_to_the_screen(cx: &mut TestAppContext) {
+    use std::os::windows::io::AsRawHandle;
+    let store = tempfile::tempdir().unwrap();
+    let store = store.path().join("recent.json");
+    setup(cx, &store);
+    let (_k, alpha) = vault_dir("alpha");
+
+    // Another Shale holds the vault: the lock file, held, kept alive for the test.
+    std::fs::create_dir_all(alpha.join(".shale")).unwrap();
+    let held = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(alpha.join(".shale").join("lock"))
+        .unwrap();
+    let mut ov: windows_sys::Win32::System::IO::OVERLAPPED = unsafe { std::mem::zeroed() };
+    let locked = unsafe {
+        windows_sys::Win32::Storage::FileSystem::LockFileEx(
+            held.as_raw_handle() as windows_sys::Win32::Foundation::HANDLE,
+            windows_sys::Win32::Storage::FileSystem::LOCKFILE_EXCLUSIVE_LOCK
+                | windows_sys::Win32::Storage::FileSystem::LOCKFILE_FAIL_IMMEDIATELY,
+            0,
+            1 << 20,
+            0,
+            &mut ov,
+        )
+    };
+    assert_ne!(locked, 0, "the test holds the claim now");
+
+    let outcome =
+        cx.update(|cx| vault_open::open_remembered(&alpha, vaults::OpenOptions::default(), cx));
+    let said = match outcome {
+        Ok(vault_open::Opened::Asked { said }) => said,
+        other => panic!(
+            "a remembered vault that refuses has to hand over to the screen, not end the run: {other:?}"
+        ),
+    };
+    assert!(
+        said.contains("already open in another Shale"),
+        "the screen carries the real reason: {said}"
+    );
+    assert!(
+        cx.update(|cx| vaults::has_startup_window(cx)),
+        "the screen is up: it is the way to a vault that will open"
+    );
+    assert!(cx.update(|cx| vaults::open_vaults(cx)).is_empty());
+}
+
+#[cfg(unix)]
+#[gpui::test]
+fn a_remembered_vault_that_refuses_hands_over_to_the_screen(cx: &mut TestAppContext) {
+    use std::os::unix::io::AsRawFd;
+    let store = tempfile::tempdir().unwrap();
+    let store = store.path().join("recent.json");
+    setup(cx, &store);
+    let (_k, alpha) = vault_dir("alpha");
+
+    // Another Shale holds the vault: the lock file, held, kept alive for the test.
+    std::fs::create_dir_all(alpha.join(".shale")).unwrap();
+    let held = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(alpha.join(".shale").join("lock"))
+        .unwrap();
+    assert_eq!(
+        unsafe { libc::flock(held.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) },
+        0,
+        "the test holds the claim now"
+    );
+
+    let outcome =
+        cx.update(|cx| vault_open::open_remembered(&alpha, vaults::OpenOptions::default(), cx));
+    let said = match outcome {
+        Ok(vault_open::Opened::Asked { said }) => said,
+        other => panic!(
+            "a remembered vault that refuses has to hand over to the screen, not end the run: {other:?}"
+        ),
+    };
+    assert!(
+        said.contains("already open in another Shale"),
+        "the screen carries the real reason: {said}"
+    );
+    assert!(
+        cx.update(|cx| vaults::has_startup_window(cx)),
+        "the screen is up: it is the way to a vault that will open"
+    );
+    assert!(cx.update(|cx| vaults::open_vaults(cx)).is_empty());
+}
+
 /// `escape` with nothing chosen: the screen closes, and a run with no window in it ends.
 #[gpui::test]
 fn escape_closes_the_screen(cx: &mut TestAppContext) {

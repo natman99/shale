@@ -2196,7 +2196,10 @@ edges, query nodes, MCP canvas tools) is P6.10.
   a window would mean a second of everything — so what the screen reuses is the picker
   widget, and the rows, the filtering and the keyboard are `:vault`'s. A vault another
   Shale already holds **opens the picker instead of dying**, with the reason drawn in the
-  danger role and the keyboard left where the failure happened. A path *named* on the
+  danger role and the keyboard left where the failure happened — and (EDGE-V20, 2026-11-27)
+  so does a remembered vault that refuses for *any* other reason after claiming: the run
+  hands over to the picker rather than exiting, because a vault the user cannot open is
+  exactly the vault they have to be able to leave. A path *named* on the
   command line and no good is still a **terminal** answer: a script needs an exit code, not
   a screen it cannot see. `New vault…` asks for a name in a field rather than a folder
   dialog — a dialog that can choose a folder can rarely *make* one; a bare name lands under
