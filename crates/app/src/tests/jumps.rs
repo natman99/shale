@@ -182,6 +182,11 @@ fn g_d_makes_the_note_a_link_asks_for(cx: &mut TestAppContext) {
         "the file is on disk where the status bar says it is"
     );
     assert_eq!(
+        std::fs::read_to_string(dir.path().join("areas/bread-v2/shopping-list.md")).unwrap(),
+        "# shopping-list\n",
+        "and it is born with the link's name as its heading, like every note Shale makes"
+    );
+    assert_eq!(
         status(window, cx),
         "created areas/bread-v2/shopping-list.md",
         "and the window said so"

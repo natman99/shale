@@ -511,8 +511,14 @@ impl Vault {
 
     // ----- creating, renaming and deleting (the file tree's edits) ------
 
-    /// Create an empty note at `rel`, adding `.md` when the name carries no
-    /// extension, and return the vault-relative path that was created.
+    /// Create a note at `rel`, adding `.md` when the name carries no extension,
+    /// and return the vault-relative path that was created.
+    ///
+    /// A note Shale makes opens with **its own name as a heading** (ruled
+    /// 2026-11-27): the file was just named, so the first line already says what
+    /// the note is, and every door that creates one — the new-note prompt, a `gD`
+    /// link that resolves to nothing — gets the same body rather than a blank file
+    /// the reader has to think of a title for.
     ///
     /// Refuses to overwrite anything that already exists, so a mistyped name
     /// cannot quietly replace a note.
@@ -532,10 +538,15 @@ impl Vault {
             fs::create_dir_all(parent)
                 .with_context(|| format!("creating directory {}", parent.display()))?;
         }
-        // Written the atomic way like every other note, even though an empty file
-        // cannot be half-written: the day this grows a template body to put in the
-        // new note, a plain write would be a note that can be lost at birth.
-        crate::atomic::write_file(&path, "")
+        // Written the atomic way like every other note: a note born with a line in
+        // it is exactly the case a plain write can lose half of.
+        let stem = rel.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+        let body = if stem.is_empty() {
+            String::new()
+        } else {
+            format!("# {stem}\n")
+        };
+        crate::atomic::write_file(&path, &body)
             .with_context(|| format!("creating note {}", path.display()))?;
         Ok(rel)
     }
@@ -1295,7 +1306,11 @@ mod tests {
             PathBuf::from("notes/Idea.md"),
             "a bare name becomes a note, and the folder is created on the way"
         );
-        assert_eq!(vault.read("notes/Idea.md")?, "");
+        assert_eq!(
+            vault.read("notes/Idea.md")?,
+            "# Idea\n",
+            "and the note is born with its name as its heading"
+        );
         Ok(())
     }
 
@@ -1308,7 +1323,11 @@ mod tests {
             PathBuf::from("notes/Thought.md")
         );
         assert!(!vault.exists("inbox/Thought.md"));
-        assert_eq!(vault.read("notes/Thought.md")?, "");
+        assert_eq!(
+            vault.read("notes/Thought.md")?,
+            "# Thought\n",
+            "and a rename carries the body it was born with"
+        );
         vault.delete("notes/Thought.md")?;
         assert!(!vault.exists("notes/Thought.md"));
         Ok(())

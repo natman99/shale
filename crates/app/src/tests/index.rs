@@ -130,12 +130,18 @@ fn creating_a_note_puts_it_in_the_count(cx: &mut TestAppContext) {
 
     cx.simulate_keystrokes("ctrl-n");
     cx.simulate_input("Fresh");
-    cx.simulate_keystrokes("enter i");
+    // Enter is the whole door: the note is made, opened, and already being written
+    // on the line under its heading — so no `i` here.
+    cx.simulate_keystrokes("enter");
     cx.simulate_input("four words right in");
     type_command("w", cx);
 
     type_command("wordcount", cx);
-    assert_eq!(status(&window, cx), "10 words in 2 notes");
+    assert_eq!(
+        status(&window, cx),
+        "11 words in 2 notes",
+        "and the heading the note was born with counts like any other line"
+    );
 }
 
 /// A rename moves the note's rows rather than adding a second copy of them, so the

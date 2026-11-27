@@ -413,7 +413,7 @@ impl Workspace {
     /// Three rules decide it, and each has to hold or the tab pile grows for nothing.
     /// The dirty test is the editor's transitive one (ruling 17): a host whose embedded
     /// note holds unwritten edits is a tab that is somebody's home too. The view count
-    /// is P4.17's doing: `ctrl-t` puts a second tab on one buffer, so turning *that* tab
+    /// is P4.17's doing: `:tabnew` puts a second tab on one buffer, so turning *that* tab
     /// into another note is safe — the edits are still named on the bar — and only the
     /// last view of them is load-bearing. A tab whose text has **no file yet** is always
     /// the last view of it — nothing outside that tab holds a line nobody has named — so
@@ -438,10 +438,7 @@ impl Workspace {
             _ => (None, false),
         };
         let holding_its_own = (tab.pinned && matches!(why, Load::Jump))
-            || (dirty
-                && leaving
-                    .as_ref()
-                    .map_or(true, |here| self.views_of(here) <= 1));
+            || (dirty && leaving.as_ref().is_none_or(|here| self.views_of(here) <= 1));
         if holding_its_own {
             self.add_tab(cx)
         } else {
@@ -461,6 +458,16 @@ impl Workspace {
             editor.update(cx, |editor, cx| {
                 editor.reveal_line(line.saturating_sub(1), cx)
             });
+        }
+    }
+
+    /// Put the caret on the line under the note's heading and hand the keyboard to
+    /// insert mode — what the new-note door owes a note whose name was just chosen
+    /// for the reader (roadmap P4.22). Nothing else uses it: a note that was
+    /// **found** is read in normal mode, and a note that was **made** is written.
+    pub(crate) fn start_writing(&self, cx: &mut Context<Self>) {
+        if let Some(editor) = self.editor().cloned() {
+            editor.update(cx, |editor, cx| editor.start_writing_at(1, cx));
         }
     }
 

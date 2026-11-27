@@ -14,6 +14,7 @@ use shale_core::vault::{is_image_name, is_note_name, rel_from_text, rel_text};
 
 use crate::acts::*;
 use crate::ex;
+use crate::field::FieldOwner as _;
 use crate::prompt;
 
 use super::Workspace;
@@ -32,7 +33,7 @@ impl Workspace {
         initial: &str,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> Entity<prompt::Prompt> {
         // The field is drawn in the note's font so a typed name looks like the text it
         // will become.
         let (family, size) = self.note_font(cx);
@@ -61,6 +62,9 @@ impl Workspace {
         let focus = prompt.read(cx).focus_handle(cx);
         window.focus(&focus, cx);
         cx.notify();
+        // The caller may want the field itself — the new-note door selects what it
+        // prefilled, and only the door that opened the prompt knows that.
+        prompt
     }
 
     /// `:` — vim's command line: one word, matched exactly.
@@ -347,6 +351,11 @@ impl Workspace {
                 self.refresh_link_names(cx);
                 self.tree_selection = Some(created.clone());
                 self.open_note(&created, cx);
+                // The note is born with its name as its heading, so the caret goes to
+                // the line under it and the keyboard goes to insert mode: this door is
+                // for writing, and the reader should not have to press `i` to find that
+                // out (ruled 2026-11-27).
+                self.start_writing(cx);
                 self.say(format!("created {}", rel_text(&created)), cx);
             }
             prompt::PromptKind::NewFolder => {
@@ -762,7 +771,27 @@ impl Workspace {
         } else {
             format!("New note in {}/", rel_text(&dir))
         };
-        self.open_prompt(prompt::PromptKind::NewNote, &label, "", window, cx);
+        // The field starts holding a name the folder does not have yet, **selected**:
+        // Enter takes it and the note is made, and typing replaces the whole thing.
+        // The name is chosen collision-free so the Enter-only path never has to be
+        // answered twice (ruled 2026-11-27).
+        let prefill = self.untitled_name(&dir);
+        let prompt = self.open_prompt(prompt::PromptKind::NewNote, &label, &prefill, window, cx);
+        prompt.update(cx, |prompt, _cx| prompt.field_mut().select_all());
+    }
+
+    /// The first `untitled N` the folder the new-note prompt is aimed at does not
+    /// already hold. The folder, not the vault: the prompt is about to create the
+    /// note there, and a name free elsewhere can still be taken here.
+    fn untitled_name(&self, dir: &Path) -> String {
+        let mut n = 1;
+        loop {
+            let name = format!("untitled {n}");
+            if !self.vault.exists(dir.join(format!("{name}.md"))) {
+                return name;
+            }
+            n += 1;
+        }
     }
 
     pub(super) fn new_folder(

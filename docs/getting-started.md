@@ -62,15 +62,20 @@ The editor is vim-shaped: **normal** mode for moving and operating, **insert** f
 typing (`i`, `a`, `o`), **visual** for selecting (`v`, `V`). Normal mode is where every
 shortcut in these docs lives.
 
-A new note starts as a blank tab: `ctrl-n`, or `n` in the tree, or the start block on a
-blank tab. Type the title as the first line and save:
+`ctrl-n` (or `n` in the tree) makes a note. The prompt asks for a name and starts holding
+a free one — `untitled 1`, selected — so Enter alone makes the note, and typing replaces
+the suggestion whole. The note is born with its name as its first line, and the caret is
+already on the line under it in insert mode: the next keystroke is prose, not a motion.
+
+A note you start the other way — a blank tab, from `ctrl-t` or the start block — takes its
+name from its first line when it is saved. Type the title as the first line and save:
 
 ```
 :w
 ```
 
-The note takes its name from that first line, cleaned: a leading `#`, `-` or `>` falls
-out, characters the filesystem refuses fall out, and the name is capped at 60 characters.
+That name is cleaned: a leading `#`, `-` or `>` falls out, characters the filesystem
+refuses fall out, and the name is capped at 60 characters.
 If the name is taken you get `Idea-2.md` instead of a prompt. To choose the name yourself,
 `:w areas/idea`. A name you type can place the note in a folder, and it never overwrites a
 note that exists. See [notes.md](notes.md#naming-a-note).

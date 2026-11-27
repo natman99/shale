@@ -1567,6 +1567,18 @@ impl MarkdownEditor {
         cx.notify();
     }
 
+    /// The cousin of [`Self::reveal_line`] for a note that was just **made** rather
+    /// than found: the cursor goes to buffer row `row` and the vim engine goes
+    /// straight to insert mode, so the keystroke after the door is prose and not
+    /// `i`. Only the new-note door uses it — a note named for you should already be
+    /// being written (roadmap P4.22).
+    pub fn start_writing_at(&mut self, row: usize, cx: &mut Context<Self>) {
+        self.buffer.borrow_mut().goto_line(row);
+        self.vim.enter_insert();
+        self.ensure_cursor_visible();
+        cx.notify();
+    }
+
     /// Scroll buffer row `row` into view **without moving the caret** — the sidebar
     /// scrubber (sidebar-plan.md ruling 18).
     ///

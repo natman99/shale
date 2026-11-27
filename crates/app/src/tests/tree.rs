@@ -26,6 +26,104 @@ fn ctrl_n_asks_for_a_name_and_creates_the_note(cx: &mut TestAppContext) {
         "the tree re-read the vault"
     );
     assert_eq!(active, "Idea.md", "and the new note is the one on screen");
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("Idea.md")).unwrap(),
+        "# Idea\n",
+        "and the note is born with the name it was just given as its heading"
+    );
+}
+
+/// The prompt starts holding a name the folder does not have yet, **selected**: Enter
+/// alone makes a note, and typing replaces the suggestion whole (ruled 2026-11-27).
+/// The name is the first `untitled N` the folder the prompt is aimed at does not hold.
+#[gpui::test]
+fn the_new_note_prompt_starts_with_a_free_name(cx: &mut TestAppContext) {
+    let (_dir, window) = workspace(cx, &["Welcome.md", "untitled 1.md"]);
+    let cx = &mut VisualTestContext::from_window(window.into(), cx);
+
+    cx.simulate_keystrokes("ctrl-n");
+    assert_eq!(
+        window
+            .update(cx, |ws, _window, cx| ws.prompt_text(cx))
+            .unwrap()
+            .as_deref(),
+        Some("untitled 2"),
+        "the first name that folder does not already hold"
+    );
+}
+
+/// Enter on that prefill is the whole door. The note exists, it is open, its name is
+/// its first line, and the caret is on the line **under** the heading with insert mode
+/// already on: the reader is writing, not positioning.
+#[gpui::test]
+fn enter_on_the_prefill_makes_the_note_and_starts_writing(cx: &mut TestAppContext) {
+    let (dir, window) = workspace(cx, &["Welcome.md"]);
+    let cx = &mut VisualTestContext::from_window(window.into(), cx);
+
+    cx.simulate_keystrokes("ctrl-n");
+    cx.simulate_keystrokes("enter");
+
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("untitled 1.md")).unwrap(),
+        "# untitled 1\n",
+        "collision-free by construction, and named at birth"
+    );
+    let (_, active) = state(&window, cx);
+    assert_eq!(active, "untitled 1.md", "and it is on screen");
+    assert_eq!(
+        window
+            .update(cx, |ws, _window, cx| ws.mode_label(cx))
+            .unwrap(),
+        "INSERT",
+        "with the keyboard already handed to writing"
+    );
+    assert_eq!(
+        window
+            .update(cx, |ws, _window, cx| ws.cursor_position(cx))
+            .unwrap(),
+        (1, 0),
+        "and the caret on the line under the heading"
+    );
+
+    // The next keystroke is prose, not a motion.
+    cx.simulate_input("the thought itself");
+    assert_eq!(
+        window
+            .update(cx, |ws, _window, cx| ws.buffer_text(cx))
+            .unwrap(),
+        "# untitled 1\nthe thought itself",
+        "and it lands under the heading, not in it"
+    );
+}
+
+/// The suggestion is per-folder: a vault that holds `untitled 1.md` at the root still
+/// gets `untitled 1` for a note the prompt is aimed at inside a folder.
+#[gpui::test]
+fn the_free_name_is_free_in_the_folder_being_written_to(cx: &mut TestAppContext) {
+    let (dir, window) = workspace(cx, &["Welcome.md", "untitled 1.md", "notes/First.md"]);
+    let cx = &mut VisualTestContext::from_window(window.into(), cx);
+
+    // Stand in the folder: the prompt aims at the folder the note in hand lives in.
+    window
+        .update(cx, |ws, _window, cx| {
+            ws.open_note(&PathBuf::from("notes/First.md"), cx)
+        })
+        .unwrap();
+    cx.simulate_keystrokes("ctrl-n");
+    assert_eq!(
+        window
+            .update(cx, |ws, _window, cx| ws.prompt_text(cx))
+            .unwrap()
+            .as_deref(),
+        Some("untitled 1"),
+        "the root's `untitled 1` does not block the folder's"
+    );
+    cx.simulate_keystrokes("enter");
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("notes/untitled 1.md")).unwrap(),
+        "# untitled 1\n",
+        "and it lands in the folder the prompt was aimed at"
+    );
 }
 
 /// A fresh vault's folders start **closed**. The tree is still the vault, but a
@@ -105,16 +203,19 @@ fn the_prompt_takes_the_keyboard_from_vim(cx: &mut TestAppContext) {
 
     cx.simulate_keystrokes("ctrl-n");
     cx.simulate_input("i");
-    cx.simulate_keystrokes("enter");
-
-    assert!(
-        dir.path().join("i.md").is_file(),
-        "`i` was typed, not bound"
-    );
     let mode = window
         .update(cx, |ws, _window, cx| ws.mode_label(cx))
         .unwrap();
-    assert_eq!(mode, "NORMAL", "the editor never left normal mode");
+    assert_eq!(
+        mode, "NORMAL",
+        "while the prompt holds the keyboard the editor stays in normal mode"
+    );
+
+    cx.simulate_keystrokes("enter");
+    assert!(
+        dir.path().join("i.md").is_file(),
+        "`i` was typed, not bound — and it replaced the suggested name whole"
+    );
 }
 
 /// Backspace is what fixes a mistyped name, and it removes a whole character

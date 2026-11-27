@@ -11,9 +11,11 @@ Shale never treats a dot directory as vault content. `.shale/`, `.obsidian/`, `.
 anything else starting with `.` are ignored by the walk and refused by create/rename/delete,
 so you cannot delete the vault's machinery by accident.
 
-**Creating** a note: `ctrl-n` (or `n` in the tree) opens a blank tab; `gD` on a
-link that resolves to nothing creates the note and follows it; the start block in
-a blank tab offers `new note` as a row.
+**Creating** a note: `ctrl-n` (or `n` in the tree) asks for a name and starts holding one
+the folder does not have — `untitled 1`, selected — so Enter alone makes the note; the
+file is born with that name as its heading, and the caret is on the line under it in
+insert mode. `gD` on a link that resolves to nothing creates the note (heading and all)
+and follows it; the start block in a blank tab offers `new note` as a row.
 
 **Deleting** (`shift-d` in the tree, `ctrl-shift-d`) moves the file to the vault's
 trash, at `.shale/trash/`, under the path it had, after asking for the word `yes`.
@@ -46,6 +48,10 @@ first line you type is its name, and `:w` takes it:
 milk
 bread
 ```
+
+A note made by `ctrl-n` or by `gD` skips this step: it is born with its name already
+written as its first line (see *Creating a note* above), so the rule below is about the
+tabs you start empty.
 
 `:w` writes `Shopping list.md`. The name is cleaned, not copied: markdown block
 markers (`#`, `-`, `>`, `1.`) and the characters a filesystem refuses fall out,
