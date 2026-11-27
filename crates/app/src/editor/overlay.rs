@@ -1323,6 +1323,9 @@ impl MarkdownEditor {
             diff: None,
             // A phantom row is not the user's line, so it cannot ask for a readout.
             chip: None,
+            // A `!r` in an embedded row is the other note's business; the badge, like
+            // the readout chip, belongs to the host's rows.
+            roll_badge: None,
             gutter: gutter.to_vec(),
         }
     }

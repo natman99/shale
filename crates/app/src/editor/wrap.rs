@@ -125,6 +125,20 @@ impl MarkdownEditor {
             .collect()
     }
 
+    /// Whether each buffer row is painted without its markers. Raw mode keeps them
+    /// everywhere; preview hides them everywhere, including the cursor's own row,
+    /// which is the whole difference between it and live preview; live preview hides
+    /// them on every row but the ones the user is working on. `hidden_markers` and
+    /// the roll badge both ask, so the rule is stated once.
+    pub(super) fn markers_hidden_on(&self, selection: Option<(usize, usize)>) -> Vec<bool> {
+        let line_count = self.note.buffer.borrow().line_count();
+        match self.view {
+            View::Raw => vec![false; line_count],
+            View::Preview => vec![true; line_count],
+            View::Live => self.active_rows(selection).iter().map(|on| !*on).collect(),
+        }
+    }
+
     /// The markdown markers hidden on each buffer row, as merged buffer ranges:
     /// empty on the cursor's row, on a selected row, and on a row with no
     /// markers. Obsidian's live preview rule, and what lets the user see and edit
@@ -137,23 +151,17 @@ impl MarkdownEditor {
         let Some((_, spans)) = self.style_cache.as_ref() else {
             return vec![Vec::new(); line_count];
         };
-        // Which rows keep their markers on. Raw mode keeps them everywhere; live
-        // preview keeps them on the rows the user is working on; preview hides
-        // them everywhere, including the cursor's own row, which is the whole
-        // difference between it and live preview.
-        let active = match self.view {
-            View::Raw => vec![true; line_count],
-            View::Preview => vec![false; line_count],
-            View::Live => self.active_rows(selection),
-        };
+        // Which rows keep their markers on — the rule lives in
+        // [`Self::markers_hidden_on`], which the roll badge asks too.
+        let hidden = self.markers_hidden_on(selection);
         let mut out = Vec::with_capacity(line_count);
         // Spans and rows are both in offset order, so one forward walk finds the
         // spans that touch each row.
         let mut first = 0usize;
-        for (row, is_active) in active.iter().enumerate() {
+        for (row, hides_markers) in hidden.iter().enumerate() {
             let row_start = self.note.buffer.borrow().line_start(row);
             let row_end = self.note.buffer.borrow().line_end(row);
-            if *is_active {
+            if !hides_markers {
                 out.push(Vec::new());
                 continue;
             }

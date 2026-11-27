@@ -489,6 +489,10 @@ line itself:
   the verdict: `hits AC 16`, `fails DC 15`, `falls short of 15`. An unrolled line reads
   `not rolled — :roll`. A rolled line with no target gets no chip at all — the number is
   already in the line, and restating it is noise.
+- **The cue wears a badge.** In live preview a `!r` line the caret is not on hides its
+  marker, and a small die pill is painted where the marker was — the line reads as a cue,
+  not as syntax. The marker comes back on the line the caret stands on, like every hidden
+  marker, and the file always keeps the `!r`: the pill is paint, not text.
 - **Rolls are queryable.** Every rolled line has a row in the index's `rolls` table
   (`note, expr, total, dice, ts`), so "every nat 1 this campaign" and per-session roll
   history are saved queries. The table is a cache of the annotations: delete

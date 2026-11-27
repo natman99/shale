@@ -101,6 +101,12 @@ pub(crate) const MARK_GUT: gpui::Pixels = gpui::px(4.);
 /// boundary; raising this constant past 18 breaks it.
 pub(crate) const GUTTER_GLYPH_SIZE: f32 = 17.0;
 
+/// How wide the room a roll cue's badge takes is, in character cells: the `!r`
+/// marker's two characters plus a cell of air. Live preview hides the marker and
+/// the die pill is painted across this many cells, so the wrap model and the
+/// paint agree on where the expression starts.
+pub(crate) const ROLL_BADGE_COLUMNS: u32 = 3;
+
 /// How heavy a chip's rule is.
 ///
 /// Heavier than the window's other 1 px rules on purpose: a chip is a box around two

@@ -36,9 +36,9 @@ use runs::{CellShaped, LineStyles, build_runs, cell_styles};
 use std::rc::Rc;
 
 use gpui::{
-    App, Bounds, Corners, Element, ElementId, ElementInputHandler, Entity, GlobalElementId,
-    InspectorElementId, IntoElement, LayoutId, Pixels, ShapedLine, SharedString,
-    Style as ElementStyle, Window, fill, font, px, relative, rgb,
+    App, BorderStyle, Bounds, Corners, Edges, Element, ElementId, ElementInputHandler, Entity,
+    GlobalElementId, InspectorElementId, IntoElement, LayoutId, Pixels, ShapedLine, SharedString,
+    Style as ElementStyle, Window, fill, font, point, px, quad, relative, rgb, transparent_black,
 };
 use shale_core::mdstyle::{CalloutKind, Style};
 use shale_core::theme::Palette;
@@ -105,6 +105,11 @@ pub(crate) struct HitLine {
     /// that instead. Also what a hover card is asked for.
     #[allow(dead_code)]
     pub(crate) chip_gutter: bool,
+    /// Whether this row painted a roll cue's die pill. Not a hit target — the pill asks
+    /// for nothing back — but it is part of what the row showed, and the only honest way
+    /// to test it is to read the paint that made it.
+    #[allow(dead_code)]
+    pub(crate) roll_badge: bool,
     /// First buffer byte of the segment.
     pub(crate) start: usize,
     /// End of the segment, exclusive.
@@ -357,6 +362,12 @@ pub(crate) struct LineElement {
     /// synthetic character inside the run list would move the caret off its character. It
     /// is shaped on its own for the same reason a fold marker is.
     pub(crate) chip: Option<Chip>,
+    /// The buffer byte a roll cue's hidden `!r` marker starts at, when live preview
+    /// hid it: the line's text holds a room of blank where the marker was, and the
+    /// die pill is painted over it — the picture mechanism, at a fixed width
+    /// ([`crate::style::ROLL_BADGE_COLUMNS`]). A click on the pill lands on the
+    /// marker's first byte, which brings the source back for editing.
+    pub(crate) roll_badge: Option<usize>,
 }
 
 /// Which length a row of `room` pixels can afford for a readout of `full` / `short`
@@ -1015,6 +1026,9 @@ impl Element for LineElement {
         // Where this line painted its fold marker, if it has one, so a click on
         // the marker can be told from a click on the text.
         let mut fold_marker = None;
+        // Whether the roll cue's die pill was painted on this line: the hit record
+        // reads the paint, not the request, the same way the chip record does.
+        let mut roll_badge_painted = false;
         // How far past the row's text a readout starts: a fold marker already claimed
         // that ground, so the chip steps over it.
         let mut chip_after = px(0.);
@@ -1097,6 +1111,47 @@ impl Element for LineElement {
                 ) {
                     tracing::warn!(row = self.row, "failed to paint embedded image: {err:#}");
                 }
+            }
+
+            // A roll cue's badge: a pill around a die face, painted over the room its
+            // hidden `!r` left. The room was measured into the line, so the expression
+            // already stands past it; a click on the pill lands on the marker's first
+            // byte, which brings the source back. Under the glyphs like the pictures,
+            // so a rounding mismatch between the room and the pill costs a pixel of
+            // the pill and never a letter.
+            if let Some(at) = self.roll_badge {
+                let x = line.x_for_index(self.map.index_for_offset(at));
+                let pill_w =
+                    px(crate::style::ROLL_BADGE_COLUMNS as f32 * f32::from(self.char_width));
+                let pill_h = (px(self.size) * 1.5).min(px(f32::from(bounds.size.height)) - px(2.));
+                let top = bounds.top() + (bounds.size.height - pill_h) / 2.;
+                let pill = Bounds::from_corners(
+                    point(bounds.left() + x, top),
+                    point(bounds.left() + x + pill_w, top + pill_h),
+                );
+                window.paint_quad(quad(
+                    pill,
+                    Corners::all(pill_h / 2.),
+                    transparent_black(),
+                    Edges::all(px(1.)),
+                    gpui::Hsla::from(rgb(fade(self.palette.ui_border, self.palette.bg, self.dim))),
+                    BorderStyle::Solid,
+                ));
+                // The die face itself, centred in the pill: the gutter's `Mark::Die`,
+                // the same shape a readout that ran out of room speaks with, so the
+                // note says "dice" one way everywhere.
+                let die = px(10.).min(pill_h - px(4.));
+                let centre = pill.center();
+                marks::paint_mark(
+                    marks::Mark::Die,
+                    Bounds::from_corners(
+                        point(centre.x - die / 2., centre.y - die / 2.),
+                        point(centre.x + die / 2., centre.y + die / 2.),
+                    ),
+                    fade(self.palette.dice, self.palette.bg, self.dim),
+                    window,
+                );
+                roll_badge_painted = true;
             }
 
             if let Err(err) = line.paint(
@@ -1232,6 +1287,7 @@ impl Element for LineElement {
                     .as_ref()
                     .map(|chip| chip.text.to_string()),
                 chip_gutter: prepaint.chip_gutter,
+                roll_badge: roll_badge_painted,
                 caret: self.cursor_col.is_some(),
             };
             // A foreign row answers for the note it was cut from, so it is filed

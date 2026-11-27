@@ -468,3 +468,81 @@ fn an_annotated_line_is_indexed_without_any_roll_command(cx: &mut TestAppContext
     assert_eq!(total, 15);
     assert_eq!(dice, "6, 5, 4 | 1");
 }
+
+/// The badges this frame painted, counted from the paint records rather than the
+/// buffer: a pill computed but never drawn is a bug of exactly this surface's kind.
+fn badges<C: gpui::AppContext>(editor: &gpui::WindowHandle<MarkdownEditor>, cx: &C) -> usize {
+    editor
+        .read_with(cx, |editor, _cx| {
+            editor
+                .hit_lines
+                .iter()
+                .filter(|line| line.roll_badge)
+                .count()
+        })
+        .unwrap()
+}
+
+/// A roll cue the caret is not on wears a die pill and hides its `!r`: the line
+/// reads as a cue, not as syntax. The file keeps the marker — this is paint, and
+/// the room the marker left is where the pill stands.
+#[gpui::test]
+fn a_roll_cue_wears_a_badge_and_hides_its_marker(cx: &mut TestAppContext) {
+    let editor = shown("the party sets up:\n\n!r 1d20+5 vs AC16\n", cx);
+    assert_eq!(badges(&editor, cx), 1, "the cue row painted its pill");
+    let painted = editor
+        .read_with(cx, |editor, _cx| editor.painted_text())
+        .unwrap();
+    assert!(
+        painted[2].contains("1d20+5 vs AC16"),
+        "the expression stands where the marker was: {:?}",
+        painted[2]
+    );
+    assert!(
+        !painted.iter().any(|line| line.contains("!r")),
+        "the marker is not painted anywhere: {painted:?}"
+    );
+}
+
+/// The marker comes back on the row the caret stands on — the live-preview rule
+/// every hidden marker follows — and the pill goes with it, because a cue being
+/// edited is syntax again.
+#[gpui::test]
+fn the_cue_shows_its_marker_to_the_caret_it_stands_on(cx: &mut TestAppContext) {
+    let editor = shown("!r 1d20\n", cx);
+    assert_eq!(badges(&editor, cx), 0, "the caret's own row wears no pill");
+    let painted = editor
+        .read_with(cx, |editor, _cx| editor.painted_text())
+        .unwrap();
+    assert!(
+        painted[0].contains("!r"),
+        "the source is visible: {painted:?}"
+    );
+}
+
+/// A probability line is a different surface: its readout chip already speaks at
+/// the line's end, and its marker stays put until that badge is ruled too.
+#[gpui::test]
+fn a_probability_line_keeps_its_marker(cx: &mut TestAppContext) {
+    let editor = shown("odds, checked later:\n\n!p d20+3 vs AC16\n", cx);
+    assert_eq!(badges(&editor, cx), 0, "no pill on a `!p` row");
+    let painted = editor
+        .read_with(cx, |editor, _cx| editor.painted_text())
+        .unwrap();
+    assert!(painted[2].contains("!p"), "the marker stays: {painted:?}");
+}
+
+/// A `!r` inside a code fence is a line of a snippet, not a request — the same
+/// refusal the readout chip makes, so the badge must make it too.
+#[gpui::test]
+fn a_roll_line_inside_a_code_fence_wears_nothing(cx: &mut TestAppContext) {
+    let editor = shown("a snippet:\n```\n!r 1d20\n```\n", cx);
+    assert_eq!(badges(&editor, cx), 0, "a fenced `!r` wears no pill");
+    let painted = editor
+        .read_with(cx, |editor, _cx| editor.painted_text())
+        .unwrap();
+    assert!(
+        painted.iter().any(|line| line.contains("!r")),
+        "the snippet shows its source: {painted:?}"
+    );
+}

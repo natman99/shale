@@ -260,6 +260,43 @@ impl Render for MarkdownEditor {
                 row_hidden.sort_by_key(|&(start, _)| start);
             }
         }
+        // A roll cue wears a badge: live preview hides the `!r` marker and the room
+        // it leaves is where the die pill is painted — the picture mechanism, three
+        // cells wide. The marker comes back on the row the caret stands on, the
+        // live-preview rule every hidden marker follows, and a `!r` inside a fenced
+        // block or a table cell is a line of a snippet or a typo about a cell, not a
+        // request — the same refusals the readout chip already makes.
+        let markers_hidden = self.markers_hidden_on(selection);
+        let mut badges: Vec<Option<usize>> = vec![None; line_count];
+        {
+            let buffer = self.note.buffer.borrow();
+            let text = buffer.text();
+            for row in 0..line_count {
+                if !markers_hidden[row]
+                    || row_styles.get(row).is_some_and(|style| style.block)
+                    || table_rows.get(row).copied().unwrap_or(false)
+                {
+                    continue;
+                }
+                let row_start = buffer.line_start(row);
+                let row_end = buffer.line_end(row);
+                let line = &text[row_start..row_end];
+                if shale_core::dice::roll_request(line).is_none() {
+                    continue;
+                }
+                let at = row_start + (line.len() - line.trim_start().len());
+                badges[row] = Some(at);
+                if let Some(row_hidden) = hidden.get_mut(row) {
+                    row_hidden.push((at, at + 2));
+                    // The marker sits at the row's head, ahead of any markdown marker
+                    // already sorted in; the pieces are cut from ranges walked in order.
+                    row_hidden.sort_by_key(|&(start, _)| start);
+                }
+                if let Some(row_rooms) = rooms.get_mut(row) {
+                    row_rooms.push((at, at + 2, crate::style::ROLL_BADGE_COLUMNS));
+                }
+            }
+        }
         // What each row is painted from: the pieces live preview leaves of it, and
         // the straight quotes the frame draws curly. They change what a row looks
         // like without changing its pieces, so both the wrap model and the paint
@@ -980,6 +1017,14 @@ impl Render for MarkdownEditor {
                                         .find(|(at, _)| *at == dl.end)
                                         .map(|(_, chip)| chip.clone())
                                 },
+                                // The room is atomic, so it lands whole on one display
+                                // line, and which line is decided by where the hidden
+                                // marker starts — the row's head, so its first segment.
+                                roll_badge: badges
+                                    .get(dl.row)
+                                    .copied()
+                                    .flatten()
+                                    .filter(|at| *at >= dl.start && *at < dl.end),
                             })
                             // Where the pointer is over the note is reported to the
                             // window, which decides whether that is a word the

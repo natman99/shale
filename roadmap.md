@@ -2538,6 +2538,14 @@ token-pushing, no range/LOS math.
   affordance, identity-based tests). Scene cards and the GM screen's per-session lists are
   the same query embedded, not features. **Gates: P4.3 (queries), P4.3b (headings index,
   for section grouping), P4.9 (the `for:` override); the GM cockpit is P3.7.**
+- **P7.11 The roll-cue badge** — closed 2026-11-27, shipped same day. A `!r` line the
+  caret is not on hides its marker and wears a die pill in the room it left: the live-preview
+  hidden-marker pass and the picture's room mechanism, no new machinery. Ruled with the
+  user: the pill carries **the die glyph only** (the numbers already live in the line), and
+  **only `!r`** wears one — `!p`'s marker stays until its badge is separately ruled. The
+  marker returns on the caret's row (the live-preview rule), a fenced or tabled `!r` wears
+  nothing (the chip's refusals), and the file always keeps `!r`: the pill is paint. The
+  gutter's `Mark::Die` is the face, so the note says "dice" one way everywhere.
 
 **Dependency order:** P4.3 `.shq` → P4.9 block refs → P4.15 computed surfaces → P7.1 /
 P7.3 / P7.4. P7.6 gates on the same provenance/filter work as P4.8. **P7.8 is the one GM
