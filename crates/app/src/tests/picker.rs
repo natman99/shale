@@ -770,6 +770,58 @@ fn an_operator_query_answers_with_notes_not_lines(cx: &mut TestAppContext) {
     );
 }
 
+/// An indented frontmatter list item — `tags:` then `  - monster` — is the
+/// evidence line for `tag:monster`, and its ranges are offsets into the line
+/// *as the note wrote it*. Trimming the quote must shift the ranges with it:
+/// a highlight that runs past the end of the detail trips gpui's run-length
+/// assert and takes the window down (bug report, 2026-11-27 — the crash was
+/// the moment the tag finished matching and the row first painted).
+#[gpui::test]
+fn an_indented_evidence_line_highlights_without_running_off_the_end(cx: &mut TestAppContext) {
+    let (_dir, window) = indexed_vault(
+        cx,
+        &[(
+            "notes/hound.md",
+            "---\ntags:\n  - monster\n---\n# Hound\n\nRuns at dusk.\n",
+        )],
+    );
+    let cx = &mut VisualTestContext::from_window(window.into(), cx);
+
+    cx.simulate_keystrokes("ctrl-shift-f");
+    cx.simulate_input("tag:monste");
+    // Before the fix the crash lands the moment the tag matches — so type
+    // through the matching keystroke and keep the window alive.
+    cx.simulate_input("r");
+
+    let shown = window
+        .update(cx, |ws, _window, cx| ws.picker_shown(cx))
+        .unwrap();
+    let note_row = shown
+        .iter()
+        .find(|(label, _, _)| label == "hound")
+        .expect("the indented tag still names the note");
+    let (_, detail, runs) = note_row;
+
+    // The invariant gpui asserts at paint: the runs add up to the detail exactly.
+    let total: usize = runs.iter().map(|(len, _)| len).sum();
+    assert_eq!(
+        total,
+        detail.len(),
+        "runs do not add up: {detail:?} {runs:?}"
+    );
+
+    // And the brought-forward bytes are the word itself, not a slice off the end.
+    let mut at = 0;
+    let mut forwarded = String::new();
+    for (len, is_match) in runs {
+        if *is_match {
+            forwarded.push_str(&detail[at..at + len]);
+        }
+        at += len;
+    }
+    assert_eq!(forwarded, "monster");
+}
+
 /// The operators choose *which notes*; the text still chooses the line.
 #[gpui::test]
 fn an_operator_narrows_the_lines_that_get_searched(cx: &mut TestAppContext) {

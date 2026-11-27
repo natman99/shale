@@ -52,7 +52,18 @@ fn scan_text(
     opts: &SearchOptions,
     hits: &mut Vec<SearchHit>,
 ) -> bool {
+    // The frontmatter block is properties, not prose: a text search that quotes
+    // `tags: [monster]` shows the reader raw YAML where they asked for a
+    // sentence, and the block's contents are already answered by `tag:` and
+    // `prop:` (bug report, 2026-11-27). The line numbers stay whole-text, so a
+    // hit below the block still opens on the right line.
+    let block = crate::frontmatter::block(text).map(|block| block.lines);
     for (idx, line) in text.lines().enumerate() {
+        if let Some((first, last)) = block
+            && (first..=last).contains(&idx)
+        {
+            continue;
+        }
         if line_matches(line, query, opts) {
             hits.push(SearchHit {
                 path: path.to_path_buf(),
@@ -429,6 +440,31 @@ mod tests {
         let hits = cache.search(&vault, &entries, "hello", &SearchOptions::default())?;
         assert_eq!(hits.len(), 4);
         assert!(cache.texts.is_empty());
+        Ok(())
+    }
+
+    /// A text search quotes prose, not the properties block: `tags: [monster]`
+    /// is answered by `tag:monster`, and quoting raw YAML as a text hit shows
+    /// the reader syntax where they asked for a sentence (bug report,
+    /// 2026-11-27). A body line below the block still hits, with its whole-text
+    /// line number.
+    #[test]
+    fn a_text_search_skips_the_frontmatter_block() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let vault = Vault::open(dir.path())?;
+        vault.write(
+            "goblin.md",
+            "---\ntags: [monster]\ncampaign: monster hunt\n---\n# Goblin\n\nA monster of the hills.\n",
+        )?;
+        let entries = vault.list_markdown()?;
+        let hits = search(&vault, &entries, "monster", &SearchOptions::default())?;
+        assert_eq!(
+            hits.len(),
+            1,
+            "the two frontmatter mentions are properties, not prose"
+        );
+        assert_eq!(hits[0].line_number, 7);
+        assert!(hits[0].line_text.contains("A monster of the hills"));
         Ok(())
     }
 }

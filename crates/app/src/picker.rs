@@ -524,6 +524,14 @@ fn runs(
     let mut parts: Vec<(Range<usize>, bool)> = Vec::new();
     let mut from = 0;
     for &(start, end) in matched {
+        // A range that runs off the end of the text, or starts before the last
+        // one ended, is a producer bug — and the producer that has one should
+        // lose the highlight, not the window: gpui panics when the runs do not
+        // add up to the text (bug report, 2026-11-27). Dropped rather than
+        // clipped, so a highlight never claims half a word.
+        if end > label.len() || start >= end || start < from {
+            continue;
+        }
         if start > from {
             parts.push((from..start, false));
         }
@@ -788,5 +796,19 @@ mod tests {
             painted("caf\u{e9} note", &[(3, 5)], &palette),
             vec![(3, false), (2, true), (5, false)]
         );
+    }
+
+    /// A range that runs off the end of the text is a producer bug, and the
+    /// guard is that the row loses the highlight rather than the window: gpui
+    /// panics when the runs do not add up to the text (bug report, 2026-11-27).
+    /// The out-of-range range is dropped; the sound one before it survives.
+    #[test]
+    fn a_range_past_the_end_of_the_text_is_dropped_not_painted() {
+        let palette = Palette::DEFAULT;
+        // "- monster" is 9 bytes; (4, 11) is the untrimmed line's range left
+        // unshifted — the exact shape that crashed the search picker.
+        assert_eq!(painted("- monster", &[(0, 1), (4, 11)], &palette), {
+            vec![(1, true), (8, false)]
+        });
     }
 }

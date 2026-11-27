@@ -780,6 +780,16 @@ fn answered(
         let Some((fragment, inner)) = fragment else {
             continue;
         };
+        // The evidence's ranges are byte offsets into the line *as the note wrote
+        // it*; trimming the fragment shifts the text left, so the ranges have to
+        // shift with it or they land past the end of the detail and gpui's
+        // run-length assert takes the window down (bug report, 2026-11-27: an
+        // indented frontmatter list item, `  - monster`).
+        let lead = fragment.len() - fragment.trim_start().len();
+        let inner: Vec<(usize, usize)> = inner
+            .into_iter()
+            .map(|(start, end)| (start.saturating_sub(lead), end.saturating_sub(lead)))
+            .collect();
         let (fragment, inner) = evidence_window(fragment.trim(), &inner, budget);
         if fragment.is_empty() {
             continue;
