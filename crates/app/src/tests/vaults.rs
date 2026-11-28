@@ -592,3 +592,19 @@ fn qall_refuses_for_a_dirty_note_in_another_window(cx: &mut TestAppContext) {
         "the refusal names the note in the other window: {said}"
     );
 }
+
+/// A scratch vault recorded in a person's real recent list is a ghost: the next
+/// start names it as the last vault and fails to the picker when it turns out
+/// to be gone. The store redirect is the guard — a test that opens a vault
+/// window without setting `RecentStore` must land on a per-run temp file, never
+/// on the real `~/.local/state/shale/` store.
+#[gpui::test]
+fn the_test_binary_keeps_its_recent_vaults_to_itself(cx: &mut TestAppContext) {
+    let store = cx.update(|cx| vaults::recent_store(cx));
+    assert!(
+        store.starts_with(std::env::temp_dir())
+            && store.to_string_lossy().contains("shale-recent-test"),
+        "the default store in the test binary is a temp file, not the real one: {}",
+        store.display()
+    );
+}

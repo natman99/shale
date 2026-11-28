@@ -694,6 +694,13 @@ impl MarkdownEditor {
     /// happens when the reader asks, once, and the annotation is what every later
     /// render reads.
     pub(crate) fn roll_at_caret(&mut self, cx: &mut Context<Self>) -> Result<RollReport, String> {
+        // Preview has no caret — the view scrolls instead of moving — and the caret is
+        // `:roll`'s whole argument. Refuse with the way out rather than the buffer's
+        // read-only mechanics, which name the wrong thing: the note is not locked,
+        // this view is just not the one that points.
+        if self.view == View::Preview {
+            return Err("preview has no caret \u{2014} :live to roll".to_string());
+        }
         let (start, end, line) = {
             let buffer = self.buffer.borrow();
             let (row, _) = buffer.row_col(buffer.cursor());

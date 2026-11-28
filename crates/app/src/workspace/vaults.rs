@@ -49,10 +49,25 @@ pub(crate) struct RecentStore(pub(crate) PathBuf);
 
 impl gpui::Global for RecentStore {}
 
-fn recent_store(cx: &App) -> PathBuf {
-    cx.try_global::<RecentStore>()
-        .map(|g| g.0.clone())
-        .unwrap_or_else(RecentVaults::store_path)
+pub(crate) fn recent_store(cx: &App) -> PathBuf {
+    if let Some(store) = cx.try_global::<RecentStore>() {
+        return store.0.clone();
+    }
+    // The test binary never edits anyone's memory. A test that opens a vault
+    // window without setting `RecentStore` lands on a per-run temp file instead
+    // of the real store — the leak this guards is a scratch vault showing up in
+    // a person's actual recent list, and the next start failing on it.
+    #[cfg(test)]
+    {
+        static FALLBACK: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+        FALLBACK
+            .get_or_init(|| {
+                std::env::temp_dir().join(format!("shale-recent-test-{}.toml", std::process::id()))
+            })
+            .clone()
+    }
+    #[cfg(not(test))]
+    RecentVaults::store_path()
 }
 
 pub(crate) struct VaultWindows {

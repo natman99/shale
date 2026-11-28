@@ -488,7 +488,9 @@ line itself:
 - **The chip says what the text cannot.** Against a target, the line's readout becomes
   the verdict: `hits AC 16`, `fails DC 15`, `falls short of 15`. An unrolled line reads
   `not rolled — :roll`. A rolled line with no target gets no chip at all — the number is
-  already in the line, and restating it is noise.
+  already in the line, and restating it is noise. Preview has no caret, so there the line
+  reads just `not rolled`, and `:roll` there answers `preview has no caret — :live to
+  roll`: the affordance never promises what the view cannot do.
 - **The cue wears a badge.** In live preview a `!r` line the caret is not on hides its
   marker, and a small die pill is painted where the marker was — the line reads as a cue,
   not as syntax. The marker comes back on the line the caret stands on, like every hidden

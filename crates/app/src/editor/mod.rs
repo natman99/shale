@@ -500,9 +500,9 @@ pub struct MarkdownEditor {
 /// have been, in the same place, because a line that silently shows nothing cannot be
 /// told apart from a line the app failed to notice. It costs nothing to be honest here —
 /// the parse and the arithmetic are already cached per edit.
-fn dice_chip(line: &str) -> Option<crate::line::Chip> {
+fn dice_chip(line: &str, preview: bool) -> Option<crate::line::Chip> {
     if let Some(body) = shale_core::dice::roll_request(line) {
-        return roll_chip(body);
+        return roll_chip(body, preview);
     }
     let body = shale_core::dice::request(line)?;
     let expression = match shale_core::dice::parse(body) {
@@ -537,7 +537,12 @@ fn dice_chip(line: &str) -> Option<crate::line::Chip> {
 /// line with no result yet, that a roll is one `:roll` away. A line with a result and
 /// no target gets no chip at all: the number is already under the reader's eyes, and a
 /// chip that restates the line is noise.
-fn roll_chip(body: &str) -> Option<crate::line::Chip> {
+///
+/// `preview` asks the chip to promise nothing it cannot keep: preview has no caret,
+/// and `:roll` takes the caret as its whole argument, so in that view the unrolled
+/// line reads `not rolled` without the command — the affordance says what the view
+/// can do.
+fn roll_chip(body: &str, preview: bool) -> Option<crate::line::Chip> {
     let (head, annotation) = shale_core::dice::split_annotation(body);
     let r = match shale_core::dice::parse_roll(head) {
         Ok(r) => r,
@@ -550,7 +555,11 @@ fn roll_chip(body: &str) -> Option<crate::line::Chip> {
     };
     let Some(annotation) = annotation else {
         return Some(crate::line::Chip {
-            full: "not rolled \u{2014} :roll".into(),
+            full: if preview {
+                "not rolled".into()
+            } else {
+                "not rolled \u{2014} :roll".into()
+            },
             short: "\u{2014}".into(),
         });
     };
@@ -558,7 +567,11 @@ fn roll_chip(body: &str) -> Option<crate::line::Chip> {
         // A tail that is not a well-formed result is an unrolled line with a scar on
         // it: say so, and let `:roll` write a real one over it.
         return Some(crate::line::Chip {
-            full: "the result on this line cannot be read \u{2014} :roll writes a new one".into(),
+            full: if preview {
+                "the result on this line cannot be read".into()
+            } else {
+                "the result on this line cannot be read \u{2014} :roll writes a new one".into()
+            },
             short: "?".into(),
         });
     };
@@ -1211,7 +1224,7 @@ impl MarkdownEditor {
             let mut chips = Vec::new();
             let mut offset = 0usize;
             for line in text.split('\n') {
-                if let Some(chip) = dice_chip(line) {
+                if let Some(chip) = dice_chip(line, self.view == View::Preview) {
                     chips.push((offset + line.len(), chip));
                 }
                 offset += line.len() + 1;
@@ -1468,8 +1481,9 @@ impl MarkdownEditor {
     /// would mark the note dirty for nothing. The caches that hold what the
     /// *previous* view decided are dropped rather than revalidated — the style
     /// cache holds the spans raw mode refuses to compute, the quote cache holds
-    /// the curly quotes raw mode refuses to draw, and the wrap cache holds break
-    /// points measured with the old view's faces and hidden markers.
+    /// the curly quotes raw mode refuses to draw, the chip cache holds the asks
+    /// a preview view will refuse to keep, and the wrap cache holds break points
+    /// measured with the old view's faces and hidden markers.
     pub fn set_view(&mut self, view: View, cx: &mut Context<Self>) {
         if view == self.view {
             return;

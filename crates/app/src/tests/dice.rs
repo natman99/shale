@@ -469,6 +469,42 @@ fn an_annotated_line_is_indexed_without_any_roll_command(cx: &mut TestAppContext
     assert_eq!(dice, "6, 5, 4 | 1");
 }
 
+/// A preview view has no caret, so `:roll` is not something it can do — the chip
+/// says `not rolled` and stops there, rather than advertising a command the view
+/// will refuse.
+#[gpui::test]
+fn a_preview_chip_promises_nothing_it_cannot_keep(cx: &mut TestAppContext) {
+    let editor = shown("!r 1d20 vs AC16\n", cx);
+    editor
+        .update(cx, |editor, _window, cx| {
+            editor.set_view(crate::editor::View::Preview, cx);
+        })
+        .unwrap();
+    let mut view = VisualTestContext::from_window(editor.into(), cx);
+    for _ in 0..2 {
+        view.update(|window, cx| window.draw(cx).clear(cx));
+    }
+    assert_eq!(
+        painted(&editor, cx),
+        vec!["not rolled"],
+        "the preview chip names the state, not a command it will refuse"
+    );
+}
+
+/// And the refusal itself names the way out: preview cannot point at a line, so
+/// `:roll` there answers with the view that can.
+#[gpui::test]
+fn rolling_in_preview_names_the_way_out(cx: &mut TestAppContext) {
+    let editor = shown("!r 1d20 vs AC16\n", cx);
+    let refused = editor
+        .update(cx, |editor, _window, cx| {
+            editor.set_view(crate::editor::View::Preview, cx);
+            editor.roll_at_caret(cx).err().unwrap_or_default()
+        })
+        .unwrap();
+    assert_eq!(refused, "preview has no caret \u{2014} :live to roll");
+}
+
 /// The badges this frame painted, counted from the paint records rather than the
 /// buffer: a pill computed but never drawn is a bug of exactly this surface's kind.
 fn badges<C: gpui::AppContext>(editor: &gpui::WindowHandle<MarkdownEditor>, cx: &C) -> usize {
