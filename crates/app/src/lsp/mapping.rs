@@ -103,14 +103,19 @@ pub(crate) fn diagnostics(params: &Value, text: &str) -> Vec<Diagnostic> {
     // which lines are requests.
     let mut requests = Vec::new();
     let mut at = 0usize;
-    for line in text.split_inclusive('\n') {
-        let line = line.trim_end();
+    for raw in text.split_inclusive('\n') {
+        // The marker test reads the line without its newline, but the running
+        // offset counts the line as the text has it: advancing by the trimmed
+        // length slid every later line's range one byte left per line above it,
+        // and the note on the *last* request line drifted out from under its own
+        // drop.
+        let line = raw.trim_end();
         if shale_core::dice::request(line).is_some()
             || shale_core::dice::roll_request(line).is_some()
         {
             requests.push((at, at + line.len()));
         }
-        at += line.len();
+        at += raw.len();
     }
     // Names the app owns rather than prose the checker has standing to judge: a
     // `[[link]]` or `![[embed]]`, whose text is a note name; a `#tag`, whose
@@ -526,6 +531,32 @@ mod tests {
             "the straddling note goes and the prose-only note stays"
         );
         assert_eq!(&text[found[0].start..found[0].end], "runs ");
+    }
+
+    /// The request-line scan walks the note line by line, and the running byte
+    /// offset must count each line as the text has it — newline included. A test
+    /// with the request line first cannot see the difference; a note shaped like
+    /// a real session page (title, a rolled line, two cues below it) can: the
+    /// drift slid every later line's range one byte left per line above it, and
+    /// the last cue's notes drifted out from under their own drop.
+    #[test]
+    fn a_request_line_below_other_lines_still_loses_its_notes() {
+        let text = "Session 26\n\n!r 2d6kh1 \u{2192} 2 [2 | 1]\n\n!p 2d6+2\n!p 2d6\n";
+        let params = serde_json::json!({
+            "diagnostics": [
+                { "range": { "start": { "line": 4, "character": 4 }, "end": { "line": 4, "character": 6 } }, "message": "spell d6 a", "code": "SpellCheck" },
+                { "range": { "start": { "line": 5, "character": 4 }, "end": { "line": 5, "character": 6 } }, "message": "spell d6 b", "code": "SpellCheck" },
+                { "range": { "start": { "line": 5, "character": 1 }, "end": { "line": 5, "character": 2 } }, "message": "capitalize", "code": "SentenceCapitalization" },
+                { "range": { "start": { "line": 0, "character": 8 }, "end": { "line": 0, "character": 10 } }, "message": "spell 26", "code": "SpellCheck" }
+            ]
+        });
+        let found = diagnostics(&params, text);
+        assert_eq!(
+            found.len(),
+            1,
+            "every cue line loses its notes, however far down the note it sits"
+        );
+        assert_eq!(&text[found[0].start..found[0].end], "26");
     }
 
     #[test]
