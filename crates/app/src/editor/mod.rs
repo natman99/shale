@@ -28,7 +28,7 @@ use std::rc::Rc;
 
 use crate::note::Note;
 use gpui::{
-    App, Context, EventEmitter, FocusHandle, Focusable, Pixels, ScrollHandle, SharedString,
+    App, Context, EventEmitter, FocusHandle, Focusable, Pixels, ScrollHandle, SharedString, px,
 };
 use shale_core::buffer::{Buffer, ViewSlot};
 use shale_core::markdown::{Anchor, WikiLink, extract_wikilinks};
@@ -1854,11 +1854,16 @@ impl MarkdownEditor {
         wrappers
     }
 
-    /// The width soft wrap was computed against: the scroll container's bounds
-    /// from the previous frame.
-    #[cfg(test)]
-    pub fn wrap_width(&self) -> Pixels {
-        self.scroll_handle.bounds().size.width
+    /// The width soft wrap breaks a row at: the scroll container's content width,
+    /// **not** its full width. The scroller carries the note's gutter as left
+    /// padding (`style::GUTTER`), and padding is inside gpui's clip mask, so the
+    /// text column starts a gutter in from the scroller's left edge and ends at its
+    /// right edge — a column `GUTTER` narrower than the scroller. Measuring against
+    /// the scroller's full width let a row run up to a gutter's worth past the text
+    /// column, where the pane's rule and the window edge cut its last characters.
+    /// Clamped because the first frame has no measured geometry yet.
+    pub(crate) fn wrap_width(&self) -> Pixels {
+        (self.scroll_handle.bounds().size.width - crate::style::GUTTER).max(px(0.))
     }
 
     /// The height the editor was given by the layout: the scroll container's

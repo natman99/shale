@@ -80,11 +80,12 @@ impl Render for MarkdownEditor {
         self.refresh_quotes();
         tracing::trace!(lines = line_count, "editor render");
 
-        // Soft wrap: the scroll container's width from the previous frame tells
-        // us where each row breaks; the buffer gets the same boundaries so j/k
-        // can step across wrapped rows. Rows that will be painted with a wide
+        // Soft wrap: the scroll container's **content** width from the previous
+        // frame tells us where each row breaks — the text column, not the scroller,
+        // which is wider by its gutter padding. The buffer gets the same boundaries
+        // so j/k can step across wrapped rows. Rows that will be painted with a wide
         // face are measured with it, so their break points match the paint.
-        let wrap_width = self.scroll_handle.bounds().size.width;
+        let wrap_width = self.wrap_width();
         let row_styles = self.row_styles();
         // The `!p` readouts, computed at most once per edit and looked up per row. Copied
         // out rather than borrowed because the loop below asks the view for plenty else.

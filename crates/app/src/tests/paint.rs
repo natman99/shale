@@ -201,6 +201,65 @@ fn wrap_stays_accurate_for_tabs_and_unicode(cx: &mut TestAppContext) {
     });
 }
 
+/// Soft wrap must break at the **text column**, not at the scroller's full width.
+/// The scroller carries the note's gutter as left padding, so the column starts a
+/// gutter in from its left edge and ends at its right edge; measuring the wrap
+/// against the scroller's own width let a row run a gutter's worth past the column,
+/// where the pane's rule and the window's edge cut its last characters. The tell is
+/// a painted line wider than the strip it was painted into.
+#[gpui::test]
+fn a_wrapped_row_stays_inside_the_text_column(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.bind_keys(keybindings()));
+
+    let editor = cx.add_window(|_window, cx| MarkdownEditor::new(cx));
+    let cx = &mut VisualTestContext::from_window(editor.into(), cx);
+    editor
+        .update(cx, |editor, window, cx| {
+            // An unbreakable row: a wrapper that can only break at a space stops
+            // a little short of the width it was given, and a fixture that stops
+            // short by more than the gutter cannot tell "measured the column" from
+            // "measured the scroller". A solid run is cut by the wrapper exactly at
+            // the width it measured, which is what makes the overhang visible.
+            editor.set_text("x".repeat(400), cx);
+            let focus = editor.focus_handle(cx);
+            window.focus(&focus, cx);
+        })
+        .unwrap();
+    for _ in 0..2 {
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+    }
+
+    let (width, painted) = editor
+        .read_with(cx, |editor, _cx| {
+            (editor.wrap_width(), editor.painted_lines())
+        })
+        .unwrap();
+    assert!(
+        painted.len() > 1,
+        "the fixture must actually wrap, got {} display lines",
+        painted.len()
+    );
+    for (i, (s, e, w)) in painted.iter().enumerate() {
+        assert!(
+            *w <= width,
+            "display line {i} (bytes {s}..{e}) is {w:?} wide, over the {width:?} the model broke at"
+        );
+        // The strip the line was painted into is the text column. A row measured
+        // against the scroller's full width lands wider than the strip that holds
+        // it, and the overhang is what the pane's rule and the window's edge cut.
+        let (l, r) = editor
+            .read_with(cx, |editor, _cx| editor.hit_line_x(i))
+            .unwrap()
+            .unwrap();
+        assert!(
+            *w <= r - l,
+            "display line {i} is {w:?} wide but was painted into a {:?} strip: the row \
+             runs past the text column and the pane's rule cuts its last characters",
+            r - l
+        );
+    }
+}
+
 /// The band is the block's shape, and the shape has to answer for the parser's block:
 /// it covers the fences and the blank row between the keys, and stops at the block's
 /// edge. A thematic break further down the note — the same three dashes, painted the
