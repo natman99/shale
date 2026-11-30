@@ -182,6 +182,131 @@ mod tests {
         );
     }
 
+    /// The Windows Start Menu entry: the installer script and the icon it points
+    /// at have to agree with this crate's names, or the shortcut installs a link
+    /// to a binary that was never built, or an icon that was never shipped.
+    #[test]
+    fn the_windows_start_menu_entry_names_the_same_app() {
+        let script = {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../scripts/windows_install.ps1");
+            std::fs::read_to_string(&path).unwrap_or_else(|err| panic!("{}: {err}", path.display()))
+        };
+        assert!(
+            script.contains("shale-app"),
+            "the installer builds this crate"
+        );
+        assert!(
+            script.contains("'shale.exe'"),
+            "and installs the binary this crate builds"
+        );
+        assert!(
+            script.contains("'shale.ico'"),
+            "and carries the icon it points the shortcut at"
+        );
+        assert!(
+            script.contains("Start Menu"),
+            "and says out loud where the entry lands"
+        );
+        let cmd = {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../scripts/windows_install.cmd");
+            std::fs::read_to_string(&path).unwrap_or_else(|err| panic!("{}: {err}", path.display()))
+        };
+        assert!(
+            cmd.contains("windows_install.ps1"),
+            "the double-click wrapper runs the script it ships beside"
+        );
+    }
+
+    /// The `.ico` is the same mark, not a look-alike: every uncompressed entry it
+    /// carries must put the four beds where `window_icon` puts them, in the mark's
+    /// colour, over a transparent field. (An `.ico` may also hold PNG-compressed
+    /// entries for its largest sizes; those are skipped rather than decoded.)
+    #[test]
+    fn the_windows_icon_is_the_same_mark() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/shale.ico");
+        let bytes = std::fs::read(&path).unwrap_or_else(|err| panic!("{}: {err}", path.display()));
+        assert!(bytes.len() > 6, "an ico is a header plus entries");
+        assert_eq!(
+            u16::from_le_bytes([bytes[2], bytes[3]]),
+            1,
+            "the ico's entries are icons"
+        );
+        let count = u16::from_le_bytes([bytes[4], bytes[5]]) as usize;
+        assert!(count >= 4, "the ico carries several sizes, got {count}");
+
+        let (r, g, b) = mark_colour();
+        let mut checked = 0;
+        for i in 0..count {
+            let e = 6 + i * 16;
+            let w = if bytes[e] == 0 {
+                256
+            } else {
+                u32::from(bytes[e])
+            };
+            let h = if bytes[e + 1] == 0 {
+                256
+            } else {
+                u32::from(bytes[e + 1])
+            };
+            let off =
+                u32::from_le_bytes([bytes[e + 12], bytes[e + 13], bytes[e + 14], bytes[e + 15]])
+                    as usize;
+            // A PNG-compressed entry starts with the PNG signature instead of a
+            // BITMAPINFOHEADER; only the raw bitmaps can be checked byte-wise.
+            let header =
+                u32::from_le_bytes([bytes[off], bytes[off + 1], bytes[off + 2], bytes[off + 3]]);
+            if header != 40 {
+                continue;
+            }
+            assert_eq!(w, h, "an icon entry is square");
+            assert!(w <= 128, "the uncompressed entries stay small: {w} px");
+            assert_eq!(
+                u16::from_le_bytes([bytes[off + 16], bytes[off + 17]]),
+                0,
+                "BI_RGB, no compression on the entry at {w} px"
+            );
+            assert_eq!(
+                u16::from_le_bytes([bytes[off + 14], bytes[off + 15]]),
+                32,
+                "32-bit BGRA, so there is no palette to drift"
+            );
+            let pixels = &bytes[off + 40..off + 40 + (w * w * 4) as usize];
+            let at = |x: u32, y: u32| {
+                let row = w - 1 - y; // the bitmap is bottom-up
+                let i = ((row * w + x) * 4) as usize;
+                (pixels[i + 2], pixels[i + 1], pixels[i], pixels[i + 3]) // r,g,b,a
+            };
+            let scale = w as f32 / MARK_GRID as f32;
+            for bar in MARK_BARS {
+                // The same rounding `window_icon` uses, then the middle of the bar.
+                let x0 = (bar.x as f32 * scale).floor() as u32;
+                let x1 = ((bar.x + bar.width) as f32 * scale).ceil().min(w as f32) as u32;
+                let y0 = (bar.y as f32 * scale).floor() as u32;
+                let y1 = ((bar.y + bar.height) as f32 * scale).ceil().min(w as f32) as u32;
+                let (x, y) = ((x0 + x1) / 2, (y0 + y1) / 2);
+                assert_eq!(
+                    at(x, y),
+                    (r, g, b, 255),
+                    "the bar at ({},{}) is missing from the ico's {w} px entry",
+                    bar.x,
+                    bar.y
+                );
+            }
+            assert_eq!(
+                at(0, 0),
+                (0, 0, 0, 0),
+                "and the field around the mark stays transparent"
+            );
+            checked += 1;
+        }
+        assert!(
+            checked >= 3,
+            "the ico holds at least a few decodable entries, got {checked}"
+        );
+    }
+
     /// The mark has to stay four separate beds at every size a desktop asks
     /// for, which the scaling could easily undo.
     #[test]
