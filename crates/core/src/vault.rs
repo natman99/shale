@@ -493,9 +493,21 @@ impl Vault {
         })
     }
 
+    /// Read a note. A note that is not there says **so**, in the vault-relative
+    /// spelling the caller used: the raw `NotFound` under an absolute-path context
+    /// reads as `reading note /home/you/vault/Endara\Session 15.md`, which tells an
+    /// agent neither that the note is missing nor which name to fix. Every other
+    /// failure keeps its `errno` sentence, because there the reason is not a guess.
     pub fn read(&self, rel: impl AsRef<Path>) -> Result<String> {
-        let path = self.resolve(rel)?;
-        fs::read_to_string(&path).with_context(|| format!("reading note {}", path.display()))
+        let asked = rel.as_ref();
+        let path = self.resolve(asked)?;
+        match fs::read_to_string(&path) {
+            Ok(text) => Ok(text),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                bail!("no such note: {}", rel_text(asked))
+            }
+            Err(err) => Err(err).with_context(|| format!("reading note {}", rel_text(asked))),
+        }
     }
 
     /// Write `content` to `rel`, creating parent directories as needed.
@@ -504,9 +516,10 @@ impl Vault {
     /// an empty or half-written one. The notes are the source of truth, which is why
     /// they do not get to be written any other way.
     pub fn write(&self, rel: impl AsRef<Path>, content: &str) -> Result<()> {
-        let path = self.resolve(rel)?;
+        let asked = rel.as_ref();
+        let path = self.resolve(asked)?;
         crate::atomic::write_file(&path, content)
-            .with_context(|| format!("writing note {}", path.display()))
+            .with_context(|| format!("writing note {}", rel_text(asked)))
     }
 
     // ----- creating, renaming and deleting (the file tree's edits) ------

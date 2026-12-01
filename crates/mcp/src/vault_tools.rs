@@ -102,7 +102,14 @@ pub(crate) fn call(server: &Server, name: &str, arguments: &Value) -> Result<Opt
                     server.who()
                 ))));
             }
-            Ok(Some(text_result(vault.read(path)?)))
+            // A note that is not there is an **answer**, not a protocol failure: the
+            // reason is the lesson ("no such note: Endara/Session 15.md" tells the
+            // agent to fix the spelling), and a JSON-RPC error carries no lesson — it
+            // reads as "the server is broken", which is how a retry loop starts.
+            match vault.read(path) {
+                Ok(text) => Ok(Some(text_result(text))),
+                Err(err) => Ok(Some(refusal(&format!("{err:#}")))),
+            }
         }
         "write_note" => {
             let path = arg_str(arguments, "path")?;
@@ -239,6 +246,36 @@ mod tests {
         Ok(())
     }
 
+    /// A note that is not there is an answer the agent can act on, not a protocol
+    /// failure: `isError` plus the reason, spelled the way the agent asked for it. The
+    /// shape this replaced — `reading note /home/you/vault/Endara\Session 15.md` — named
+    /// neither the miss nor the name to fix, and carried the machine's absolute path to
+    /// an agent that has no use for it. That is how a retry loop on the same path starts.
+    #[test]
+    fn a_missing_note_says_what_is_missing() -> Result<()> {
+        let (_d, server) = fixture()?;
+        let answer = call(
+            &server,
+            "read_note",
+            &json!({ "path": "Endara/Session 15.md" }),
+        )?
+        .expect("read_note is a vault tool");
+        assert_eq!(answer["isError"], true, "a miss is a tool answer: {answer}");
+
+        let why = text(&answer);
+        assert!(why.contains("no such note"), "the reason: {why}");
+        assert!(
+            why.contains("Endara/Session 15.md"),
+            "and the name as it was asked: {why}"
+        );
+        let root = server.vault.root().to_string_lossy().into_owned();
+        assert!(
+            !why.contains(&root),
+            "never the vault's absolute path: {why}"
+        );
+        Ok(())
+    }
+
     #[test]
     fn search_tool() -> Result<()> {
         let (_d, server) = fixture()?;
@@ -370,13 +407,20 @@ mod tests {
         Ok(())
     }
 
+    /// The vault's own wall holds whatever the profile says — and now it holds *as* an
+    /// answer: `isError` plus the vault's own sentence, rather than a JSON-RPC failure
+    /// an agent can only retry.
     #[test]
-    fn path_traversal_rejected() {
-        let (_dir, server) = fixture().unwrap();
-        let result = call(&server, "read_note", &json!({ "path": "../secret" }));
+    fn path_traversal_rejected() -> Result<()> {
+        let (_dir, server) = fixture()?;
+        let answer = call(&server, "read_note", &json!({ "path": "../secret" }))?
+            .expect("read_note is a vault tool");
+        assert_eq!(answer["isError"], true, "the wall still holds: {answer}");
         assert!(
-            result.is_err(),
-            "the vault's own wall still holds: {result:?}"
+            text(&answer).contains("path traversal"),
+            "and it says which rule fired: {}",
+            text(&answer)
         );
+        Ok(())
     }
 }
