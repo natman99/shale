@@ -60,38 +60,37 @@ use std::path::Path;
 use std::rc::Rc;
 use std::time::Duration;
 
-/// The active note's wrap width and the width of its first painted row. The two are
-/// measured independently — one from the scroller's bounds, one from the shaped line
-/// the line element recorded — so a row that broke at a stale width shows up as the
-/// second number running past the first. (The hit record's *bounds* are the line
-/// element's box, which spans the scroller including its gutter padding; the shaped
-/// line's own width is the one that answers "where did this row break".)
-pub(crate) fn layout(
+/// Pane `pix`'s wrap width, the width of its first painted row, and the number of
+/// re-wraps its paint has asked for. The width and the row are measured
+/// independently — one from the scroller's bounds, one from the shaped line the line
+/// element recorded — so a row that broke at a stale width shows up as the second
+/// running past the first. (The hit record's *bounds* are the line element's box,
+/// which spans the scroller including its gutter padding; the shaped line's own
+/// width is the one that answers "where did this row break".)
+pub(crate) fn wrap_state(
     window: &WindowHandle<Workspace>,
     cx: &mut VisualTestContext,
-) -> (Pixels, Pixels) {
+    pix: usize,
+) -> (Pixels, Pixels, usize) {
     window
-        .update(cx, |ws, _window, cx| {
-            let editor = ws.editor().unwrap();
-            editor.read_with(cx, |editor, _cx| {
-                (
-                    editor.wrap_width(),
-                    editor.painted_lines().first().unwrap().2,
-                )
-            })
-        })
+        .update(cx, |ws, _window, cx| ws.pane_wrap_state(pix, cx))
         .unwrap()
 }
 
-/// Draw once and report how many frames the views ask for next: the harness runs
-/// queued next-frame callbacks only when told, and the count it hands back is that
-/// demand — the thing the live loop needs before a view can re-measure, and the
-/// thing that is missing when a panel moves the column under the text.
+/// One draw, and no more: the frame the live loop would draw because something
+/// dirtied it. `repaint` pumps twice, which is enough to hide a view that would never
+/// have been drawn again at all.
+pub(crate) fn draw_once(cx: &mut VisualTestContext) {
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+}
+
+/// Draw once, then report how many frames were asked for: the harness runs queued
+/// next-frame callbacks only when told, and the count it hands back is that demand —
+/// which is what the live loop parks on, since it draws only when something wakes it.
 ///
-/// This is why the count is asserted at all: the harness re-renders every view on
-/// every draw whether or not anything was dirty, so simply drawing again would let
-/// the note re-measure and the test would pass without the view ever having asked
-/// for that frame. The live loop only draws on demand.
+/// The count belongs to the window, not to one view, so this is only attributable to
+/// the note when the change under test queues nothing else of its own. A sidebar
+/// toggle does not; a split does (the keyboard follows the split).
 pub(crate) fn frame_demand(cx: &mut VisualTestContext) -> usize {
     cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.update(|window, cx| window.simulate_next_frame(cx))

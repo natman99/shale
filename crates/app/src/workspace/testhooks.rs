@@ -562,6 +562,25 @@ impl Workspace {
             .map(|editor| editor.read_with(cx, |editor, _cx| editor.cursor_dim))
             .unwrap_or(false)
     }
+    /// What pane `pix`'s note is wrapped at, how wide its first painted row actually
+    /// is, and how many re-wraps its paint has asked for. Read together so a test
+    /// compares a column and a row from the same pane — after a split the active pane
+    /// is not the one holding the note.
+    #[cfg(test)]
+    pub(crate) fn pane_wrap_state(
+        &self,
+        pix: usize,
+        cx: &gpui::App,
+    ) -> (gpui::Pixels, gpui::Pixels, usize) {
+        let editor = self.panes[pix].active_tab().editor().unwrap();
+        editor.read_with(cx, |editor, _cx| {
+            (
+                editor.wrap_width(),
+                editor.painted_lines().first().unwrap().2,
+                editor.reflow_requests(),
+            )
+        })
+    }
     /// How many panes the window is tiled into (roadmap P3.2).
     #[cfg(test)]
     pub(crate) fn pane_count(&self) -> usize {

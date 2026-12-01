@@ -177,33 +177,43 @@ fn the_strip_closing_reflows_the_note_without_another_keystroke(cx: &mut TestApp
     show_at(cx, &window, "a.md");
     cx.run_until_parked();
     repaint(cx);
-    let (wide, _) = layout(&window, cx);
+    let (wide, _, asked) = wrap_state(&window, cx, 0);
 
     cx.simulate_keystrokes("space b");
     cx.run_until_parked();
-    // The frame that first sees the narrower column still paints at the old one
-    // (the scroller's bounds are a frame behind the layout), so the note has to ask
-    // for the frame it re-measures in — the live loop only draws on demand.
+    // The frame the toggle causes still wraps at the old width: gpui writes the
+    // scroller's box during that frame's *paint*, after the wrap was chosen. So the
+    // column is already narrower here while the row is still the old length, and what
+    // the note owes is the demand for one more frame, noticed from inside that paint.
+    draw_once(cx);
+    let (narrow, _, reflows) = wrap_state(&window, cx, 0);
     assert!(
-        frame_demand(cx) >= 1,
-        "the note asked for the frame it needs to re-measure its column"
+        reflows > asked,
+        "the note noticed the narrower column in its own paint and asked for the frame that re-wraps it"
     );
-    repaint(cx);
-    let (narrow, right) = layout(&window, cx);
     assert!(
         narrow < wide,
         "an open strip takes a column's width off the note: {narrow} vs {wide}"
     );
+    // Noticing is not enough: the live loop parks unless something wakes it, and an
+    // invalidation raised during a paint is dropped. The note has to ask for the frame.
+    assert!(
+        frame_demand(cx) >= 1,
+        "the note asked the window for the frame it re-measures in"
+    );
+    // The frame it asked for.
+    draw_once(cx);
+    let (narrow, right, _) = wrap_state(&window, cx, 0);
     assert!(
         right - narrow <= px(1.),
-        "the row re-flowed to the narrower column without an input: {right} in {narrow}"
+        "the row re-flowed to the narrower column with no input in between: {right} in {narrow}"
     );
 
     cx.simulate_keystrokes("space b");
     cx.run_until_parked();
-    repaint(cx);
-    repaint(cx);
-    let (wide_again, right) = layout(&window, cx);
+    draw_once(cx);
+    draw_once(cx);
+    let (wide_again, right, _) = wrap_state(&window, cx, 0);
     assert_eq!(wide_again, wide, "closing the strip gives the column back");
     assert!(
         right - wide <= px(1.),

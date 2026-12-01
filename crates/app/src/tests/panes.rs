@@ -108,20 +108,24 @@ fn a_split_reflows_the_note_without_another_keystroke(cx: &mut TestAppContext) {
     show(&mut cx, &window, "a.md");
     cx.run_until_parked();
     repaint(&mut cx);
-    let (wide, _) = layout(&window, &mut cx);
+    let (wide, _, asked) = wrap_state(&window, &mut cx, 0);
 
     cx.simulate_keystrokes("ctrl-w v");
     cx.run_until_parked();
-    // What this pins is the outcome, not the demand: a split queues a frame of its
-    // own (the keyboard follows the split), so the window redraws either way and the
-    // count cannot be attributed to the note. `the_strip_closing_...` pins the
-    // demand, where the layout change asks for nothing else.
-    repaint(&mut cx);
-    let (narrow, right) = layout(&window, &mut cx);
+    // Pane 0, not the active one: the keyboard follows the split, so the window's own
+    // editor answers for the empty new pane from here on.
+    draw_once(&mut cx);
+    let (narrow, _, reflows) = wrap_state(&window, &mut cx, 0);
+    assert!(
+        reflows > asked,
+        "the note noticed the narrower pane in its own paint and asked for the frame that re-wraps it"
+    );
     assert!(
         narrow < wide,
         "a second column takes width off the pane: {narrow} vs {wide}"
     );
+    draw_once(&mut cx);
+    let (narrow, right, _) = wrap_state(&window, &mut cx, 0);
     assert!(
         right - narrow <= px(1.),
         "the row broke at the new column with no input in between: {right} in {narrow}"

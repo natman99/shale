@@ -18,6 +18,7 @@ pub(crate) mod frontmatter;
 mod input;
 pub(crate) mod overlay;
 pub(crate) mod query_view;
+pub(crate) mod reflow;
 mod render;
 mod wrap;
 
@@ -308,14 +309,15 @@ pub struct MarkdownEditor {
     /// differs too.
     clipboard_mirror: Option<String>,
     scroll_handle: ScrollHandle,
-    /// The width this view last wrapped at — the scroller's content width as it was
-    /// **known at the start of the render**, which is one frame behind the layout.
-    /// A panel toggle, a split or a window resize dirties the *workspace*, not this
-    /// view, so nothing else asks the note to re-measure: the text keeps its old
-    /// break points and only rewraps when the next keystroke happens to re-render
-    /// it. `render` compares the two and re-runs itself one frame later, when the
-    /// new bounds have been recorded.
-    last_wrap_width: Pixels,
+    /// The scroller's box as it was the last time the note was **painted** — the only
+    /// frame in which gpui has written `scroll_handle.bounds()` (it does so during the
+    /// scroller div's paint, after `render` has already wrapped). A panel toggle, a
+    /// split or a resize dirties the *workspace*, not this view, so the note is rendered
+    /// one last time at the old width and then never again: the text keeps the break
+    /// points of a column that no longer exists until some input re-renders it.
+    /// [`reflow::ScrollerWatch`] compares the two from inside the paint and dirties the
+    /// view when they differ. See `editor/reflow.rs`.
+    last_scroller_width: Pixels,
     /// Display lines captured during the last paint, for hit-testing. Written
     /// by the line element during paint, so it is crate-visible.
     pub(crate) hit_lines: Vec<HitLine>,
@@ -325,6 +327,12 @@ pub struct MarkdownEditor {
     /// paint instead of a second calculation that could disagree with it.
     #[cfg(test)]
     pub(crate) run_colours: Vec<(usize, usize, usize, gpui::Hsla)>,
+    /// How many times the paint has noticed the scroller change width and asked for the
+    /// frame that re-wraps (`reflow::ScrollerWatch`). The harness re-renders every view on
+    /// every draw, so the live loop's "would this view have been drawn again?" is not
+    /// observable headlessly — this counter is.
+    #[cfg(test)]
+    reflow_requests: usize,
     /// Cached wrap boundaries: (wrap width, per-row starts with the exact row
     /// text and live-preview state they were measured in). A row is reused only
     /// while its bytes are unchanged, so a keystroke re-measures its row and
@@ -656,9 +664,11 @@ impl MarkdownEditor {
             vim: Vim::new(),
             clipboard_mirror: None,
             scroll_handle: ScrollHandle::default(),
-            // No measured width yet: the first frame that sees real bounds re-flows.
-            last_wrap_width: Pixels::default(),
+            // No measured box yet: the first paint records one and asks for a re-wrap.
+            last_scroller_width: Pixels::default(),
             hit_lines: Vec::new(),
+            #[cfg(test)]
+            reflow_requests: 0,
             #[cfg(test)]
             run_colours: Vec::new(),
             marks: Vec::new(),
@@ -1876,6 +1886,26 @@ impl MarkdownEditor {
         (self.scroll_handle.bounds().size.width - crate::style::GUTTER).max(px(0.))
     }
 
+    /// True when the scroller's box is now a different width from the one it had the last
+    /// time the note was painted, having recorded the new one. Called from the paint by
+    /// [`reflow::ScrollerWatch`], which is the first point in the frame after gpui writes
+    /// `scroll_handle.bounds()` — see `editor/reflow.rs` for why `render` is too early to
+    /// notice. The dirty view it asks for is the frame this one's wrap is wrong in.
+    pub(crate) fn scroller_moved(&mut self) -> bool {
+        let width = self.scroll_handle.bounds().size.width;
+        // A collapsed pane (zero height, zero width) is not a column that moved; the
+        // width that replaces it will differ from the one on record and ask then.
+        if width == px(0.) || width == self.last_scroller_width {
+            return false;
+        }
+        self.last_scroller_width = width;
+        #[cfg(test)]
+        {
+            self.reflow_requests += 1;
+        }
+        true
+    }
+
     /// The height the editor was given by the layout: the scroll container's
     /// bounds from the previous frame. A pane whose column collapsed under its
     /// tab bar shows up here as zero (the P3.2 split-render bug).
@@ -1898,6 +1928,13 @@ impl MarkdownEditor {
     /// The shaped lines produced by the last paint, with the byte range each one
     /// covers. Diagnostic aid: compares what is actually painted against the wrap
     /// model (a different painted font would show up here as a width mismatch).
+    /// How many re-wraps the paint has asked for. See the field's note on why the
+    /// harness needs the count rather than the consequence.
+    #[cfg(test)]
+    pub fn reflow_requests(&self) -> usize {
+        self.reflow_requests
+    }
+
     #[cfg(test)]
     pub fn painted_lines(&self) -> Vec<(usize, usize, Pixels)> {
         self.hit_lines
