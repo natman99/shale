@@ -226,9 +226,19 @@ fn main() -> Result<()> {
                     std::process::exit(1);
                 }
             }
-        } else if let Err(e) = vault_open::open_startup_window(ask.flatten(), cx) {
-            eprintln!("shale: {e:#}");
-            std::process::exit(1);
+        } else {
+            // The vault was refused before the GUI existed, so the sentence is the
+            // screen's to show. A run started from a terminal gets it there too: a
+            // refusal that only paints a window is silent for whoever typed the
+            // command, and "nothing happened" is the worst thing a lock can say.
+            let said = ask.flatten();
+            if let Some(said) = &said {
+                eprintln!("shale: {said}");
+            }
+            if let Err(e) = vault_open::open_startup_window(said, cx) {
+                eprintln!("shale: {e:#}");
+                std::process::exit(1);
+            }
         }
     });
     Ok(())

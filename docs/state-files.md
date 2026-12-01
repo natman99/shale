@@ -16,7 +16,7 @@ refuse to touch anything under one.
 | `shale.db` (+`-wal`, `-shm`) | the index cache: notes, tags, links, properties, rolls, word counts, the event log | yes — rebuilt from the notes |
 | `backups/shale-<day>.db` | one copy per day of **the index**, newest 7 kept | yes |
 | `pending-edits/<epoch>-<profile>-<tool>-<hex>.toml` | the agent's edits waiting for review | only on purpose — that is the queue |
-| `lock` | the `flock` claim: which process owns this vault | only while nothing is running |
+| `lock` | the claim: which process on which machine owns this vault (`flock` on unix, `LockFileEx` on Windows) | only while nothing is running |
 | `mcp.lock` | the loopback port a live window answers on, and its token | only while nothing is running |
 
 **The notes are the source of truth.** Everything above is a cache, a saved
@@ -31,16 +31,11 @@ use.
 
 `$XDG_STATE_HOME/shale/recent.toml` (falling back to `~/.local/state/shale/`) holds
 the vaults the app knows — newest first, capped at 10. It is what `shale` with no
-<<<<<<< HEAD
 argument opens, and what `:vault` lists. An older `recent.json` (the same TOML in a
 lying name) is still read once, and the next save lands on the honest one. Deleting
-these costs you that list and
-nothing else.
-=======
-argument opens, and what `:vault` lists. Deleting it costs you that list and
-nothing else: the next no-argument start opens the vault picker rather than a vault,
-and says that the folder it looked for is not a vault any more.
->>>>>>> 1080e012156dc683a3a68a64d598e489654e6a25
+these costs you that list and nothing else: the next no-argument start opens the
+vault picker rather than a vault, and says that the folder it looked for is not a
+vault any more.
 
 ## How a file gets written
 
@@ -56,9 +51,14 @@ atomic writes are what keep the notes intact even then.
 
 ## What the running app holds
 
-- The `flock` on `.shale/lock` is held for the whole life of the process, and that
-  process owns the live MCP port. Windows opened on the same vault share one index,
-  watcher, backup loop and queue beat.
+- The claim on `.shale/lock` — `flock` on unix, `LockFileEx` on Windows — is held for
+  the whole life of the process, and that process owns the live MCP port. Windows
+  opened on the same vault share one index, watcher, backup loop and queue beat.
+- The claim is **per machine**. A vault that lives in a synced folder (Nextcloud,
+  Dropbox) is not protected from a second Shale on another machine: each machine holds
+  its own claim, and both would write the same synced `shale.db`. Keep `.shale/` out of
+  the sync — one line in `.nextcloudignore` does it — and let each machine rebuild its
+  own index, which is what the index is for.
 - The language server (`harper-ls` unless the config names another) is the only child
   process Shale starts, and it is the largest memory item in the app. A vault with
   `[spellcheck] enabled = false` never starts it.

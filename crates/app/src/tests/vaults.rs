@@ -214,6 +214,34 @@ fn a_vault_claimed_elsewhere_is_refused(cx: &mut TestAppContext) {
     assert!(cx.update(|cx| vaults::open_vaults(cx)).is_empty());
 }
 
+/// The lock file is a label as well as a lock. Whoever reads it next — a person
+/// poking at a stuck vault, or the next Shale writing its refusal — should be
+/// able to tell which process on which machine holds it, which is the whole
+/// point once a vault can live in a folder two machines share.
+#[cfg(any(unix, windows))]
+#[gpui::test]
+fn the_claim_labels_the_lock_file_with_pid_and_machine(cx: &mut TestAppContext) {
+    let store = tempfile::tempdir().unwrap();
+    setup(cx, &store.path().join("recent.json"));
+    let (_ka, a) = vault_dir("alpha");
+
+    let _w = cx
+        .update(|cx| vaults::open_vault_window(&a, OpenOptions::default(), cx))
+        .expect("an unclaimed vault opens");
+    let label = std::fs::read_to_string(a.join(".shale").join("lock")).unwrap();
+    let mut lines = label.lines().map(str::trim);
+    assert_eq!(
+        lines.next().and_then(|pid| pid.parse::<u32>().ok()),
+        Some(std::process::id()),
+        "line 1 is this process: {label:?}"
+    );
+    assert_eq!(
+        lines.next(),
+        vaults::host_name().as_deref(),
+        "line 2 names the machine, so a synced vault's refusal can name it too: {label:?}"
+    );
+}
+
 #[gpui::test]
 fn a_closed_window_frees_its_vault(cx: &mut TestAppContext) {
     let store = tempfile::tempdir().unwrap();
