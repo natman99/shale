@@ -25,6 +25,85 @@ pub fn session_path(vault_root: &Path) -> PathBuf {
     vault_root.join(STATE_DIR).join("session.json")
 }
 
+/// Text → path, tolerating the spelling a **different platform** wrote.
+///
+/// The writer always spells `/`-joined (see [`opt_path_text`]), so a file Shale writes
+/// today needs no repair. A file an older Shale wrote on Windows spells the same path
+/// with `\`, and `.shale/` rides along with the vault — Nextcloud, OneDrive, a folder
+/// copied between machines — so the reader has to take that back: to Linux
+/// `Endara\Session 15.md` is *one* name, and the note it means lives under two.
+///
+/// Re-spelling is loss-free because a Shale note name can never hold a `\`:
+/// [`crate::vault::checked_rel`] refuses one on every platform, precisely so a vault
+/// stays portable. A backslash in this file is therefore only ever a separator some
+/// platform's `Path::display` inserted. [`crate::vault::rel_from_text`] is the stricter
+/// door for text a **person typed**, where a `\` is a mistake worth refusing out loud.
+pub fn portable_rel(text: &str) -> PathBuf {
+    text.split(['/', '\\'])
+        .filter(|part| !part.is_empty())
+        .fold(PathBuf::new(), |mut path, part| {
+            path.push(part);
+            path
+        })
+}
+
+/// serde: an `Option<PathBuf>` as `/`-joined text, or `null`.
+///
+/// serde's default for `PathBuf` is `Path::display`, which spells a path below the
+/// vault's top level with `\` on Windows. The session file is text a person can read
+/// and a machine carries between platforms, so it carries the same spelling as a
+/// wiki-link, a `folder:` filter and an index row: [`crate::vault::rel_text`].
+/// Getting this wrong is not cosmetic — a restored tab, jump or recent entry whose name
+/// holds backslashes names a note that does not exist, and `live_jumps` reports those
+/// names to an agent that then cannot open them.
+mod opt_path_text {
+    use serde::{Deserialize, Deserializer, Serializer};
+    use std::path::PathBuf;
+
+    pub fn serialize<S: Serializer>(
+        value: &Option<PathBuf>,
+        out: S,
+    ) -> std::result::Result<S::Ok, S::Error> {
+        match value {
+            Some(path) => out.serialize_str(&crate::vault::rel_text(path)),
+            None => out.serialize_none(),
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        input: D,
+    ) -> std::result::Result<Option<PathBuf>, D::Error> {
+        Ok(Option::<String>::deserialize(input)?.map(|text| super::portable_rel(&text)))
+    }
+}
+
+/// serde: a `Vec<PathBuf>` as an array of `/`-joined text — the same rule as
+/// [`opt_path_text`], for the file tree's expanded folders and the recent list.
+mod vec_path_text {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use std::path::PathBuf;
+
+    pub fn serialize<S: Serializer>(
+        value: &[PathBuf],
+        out: S,
+    ) -> std::result::Result<S::Ok, S::Error> {
+        value
+            .iter()
+            .map(crate::vault::rel_text)
+            .collect::<Vec<String>>()
+            .serialize(out)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        input: D,
+    ) -> std::result::Result<Vec<PathBuf>, D::Error> {
+        Ok(Vec::<String>::deserialize(input)?
+            .iter()
+            .map(|text| super::portable_rel(text))
+            .collect())
+    }
+}
+
 /// One stop on the jump chain: a note and where the cursor was left in it, or the
 /// graph tab.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -33,7 +112,11 @@ pub struct Jump {
     /// the window rather than a file (roadmap P3.4). Optional, and defaulted, so a
     /// session file written before a graph could be a stop on the chain reads exactly
     /// as it did.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "opt_path_text"
+    )]
     pub path: Option<PathBuf>,
     /// The cursor there, as a byte offset into the note. `0` for the graph tab, which
     /// has no cursor to put back — its camera comes from the tab's own seat.
@@ -50,7 +133,11 @@ pub struct Tab {
     /// note — the graph tab (roadmap P3.4). Optional rather than an empty path so a
     /// session file written before a tab could hold anything else still restores
     /// exactly as it did.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "opt_path_text"
+    )]
     pub path: Option<PathBuf>,
     /// Which of the three views that tab was in: `raw`, `live` or `preview`. Empty for
     /// a tab that has no note to be in a view.
@@ -213,6 +300,7 @@ pub struct WindowGeom {
 #[serde(default)]
 pub struct Session {
     /// The note that was open, vault-relative.
+    #[serde(with = "opt_path_text")]
     pub open_note: Option<PathBuf>,
     /// The cursor in that note, as a byte offset into it. An offset rather than
     /// a row and column because it is what the buffer takes directly, and a
@@ -222,6 +310,7 @@ pub struct Session {
     /// saved as it came from the scroll handle and handed straight back.
     pub scroll_y: Option<f32>,
     /// The folders expanded in the file tree.
+    #[serde(with = "vec_path_text")]
     pub expanded: Vec<PathBuf>,
     /// The view the note was in: `raw`, `live` or `preview`.
     pub view: Option<String>,
@@ -298,6 +387,7 @@ pub struct Sessions {
     /// rather than per window, because "what was I just reading" is a fact
     /// about the vault and a second window on it should not start cold. The
     /// blank tab's start block lists these.
+    #[serde(with = "vec_path_text")]
     pub recent: Vec<PathBuf>,
 }
 
@@ -669,5 +759,112 @@ mod tests {
         );
         assert_eq!(sessions.slots[0].cursor, Some(9));
         Ok(())
+    }
+
+    /// The file's own spelling is `/`-joined, on every platform. On Linux
+    /// `Path::display` spells a path that way anyway, so the Windows gate is what
+    /// makes this bite: revert the writer and `windows-gnu` puts `\` in the file, the
+    /// restored paths stop matching, and this goes red there while Linux stays green.
+    #[test]
+    fn the_session_file_spells_every_path_with_slashes() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let slot = Session {
+            open_note: Some(PathBuf::from("Endara/Session 15.md")),
+            expanded: vec![PathBuf::from("Endara/Characters")],
+            jumps_back: vec![Jump {
+                path: Some(PathBuf::from("Endara/Characters/Aldric Underwood.md")),
+                cursor: 3,
+            }],
+            tabs: vec![Tab {
+                path: Some(PathBuf::from("Endara/Session 14.md")),
+                view: "live".into(),
+                pinned: false,
+                graph: false,
+                camera: None,
+                mode: None,
+                orientation: None,
+            }],
+            ..Default::default()
+        };
+        let sessions = Sessions {
+            slots: vec![slot.clone()],
+            recent: vec![PathBuf::from("Endara/Session 14.md")],
+        };
+        sessions.save(dir.path())?;
+
+        let text = std::fs::read_to_string(session_path(dir.path()))?;
+        assert!(
+            !text.contains('\\'),
+            "not one platform spelling in the file: {text}"
+        );
+        assert!(
+            text.contains("Endara/Characters/Aldric Underwood.md"),
+            "the folder path is there as text a person can read: {text}"
+        );
+
+        let back = Sessions::load(dir.path())?;
+        assert_eq!(
+            back.slots,
+            vec![slot],
+            "and it comes back as the same paths"
+        );
+        assert_eq!(back.recent, vec![PathBuf::from("Endara/Session 14.md")]);
+        Ok(())
+    }
+
+    /// A file written by a Shale on Windows — `.shale/` travels with the vault, so this
+    /// is a real file and not a hypothetical — restores as the notes it means. Without
+    /// the repair Linux reads `Endara\Session 15.md` as one name, which is a note that
+    /// does not exist, and `live_jumps` hands those names to an agent.
+    #[test]
+    fn a_session_written_on_windows_restores_on_any_platform() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        std::fs::create_dir_all(dir.path().join(".shale"))?;
+        std::fs::write(
+            session_path(dir.path()),
+            r#"{
+              "slots": [{
+                "open_note": "Endara\\Session 15.md",
+                "expanded": ["Endara\\Characters"],
+                "jumps_back": [{ "path": "Endara\\Characters\\Aldric Underwood.md", "cursor": 3 }],
+                "tabs": [{ "path": "Endara\\Session 14.md", "view": "live" }]
+              }],
+              "recent": ["Endara\\Session 14.md"]
+            }"#,
+        )?;
+
+        let sessions = Sessions::load(dir.path())?;
+        let slot = &sessions.slots[0];
+        let spelled = |path: &Path| crate::vault::rel_text(path);
+        assert_eq!(
+            spelled(slot.open_note.as_ref().unwrap()),
+            "Endara/Session 15.md"
+        );
+        assert_eq!(spelled(&slot.expanded[0]), "Endara/Characters");
+        assert_eq!(
+            spelled(slot.jumps_back[0].path.as_ref().unwrap()),
+            "Endara/Characters/Aldric Underwood.md"
+        );
+        assert_eq!(
+            spelled(slot.tabs[0].path.as_ref().unwrap()),
+            "Endara/Session 14.md"
+        );
+        assert_eq!(spelled(&sessions.recent[0]), "Endara/Session 14.md");
+
+        // And the next write is clean, so the vault stops carrying the old spelling.
+        sessions.save(dir.path())?;
+        let text = std::fs::read_to_string(session_path(dir.path()))?;
+        assert!(!text.contains('\\'), "repaired on the way out too: {text}");
+        Ok(())
+    }
+
+    /// The repair itself: both separators mean a folder, and an empty part (a doubled
+    /// separator, a leading one) is not a folder named "".
+    #[test]
+    fn portable_rel_takes_both_spellings_and_ignores_empty_parts() {
+        assert_eq!(portable_rel("a/b.md"), PathBuf::from("a/b.md"));
+        assert_eq!(portable_rel("a\\b.md"), PathBuf::from("a/b.md"));
+        assert_eq!(portable_rel("/a//b.md/"), PathBuf::from("a/b.md"));
+        assert_eq!(portable_rel("top.md"), PathBuf::from("top.md"));
     }
 }

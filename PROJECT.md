@@ -3568,6 +3568,17 @@ Next steps, roughly in order:
       gpui's `scroll_to_item` reveal pulls the cursor in with the *minimum*
       scroll — so the saved view stands when the cursor was already on screen,
       and the viewport moves only as far as it must when it was not.
+    - **Every path in the file is `/`-joined text, on every platform (fixed
+      2026-11-30).** The first writer took serde's `PathBuf` default, which is
+      `Path::display` — `\` on Windows — and `.shale/` travels with the vault
+      (Nextcloud, OneDrive, a copied folder), so a session written on one machine
+      restored on the other as names holding backslashes: tabs, jumps and the
+      recent list pointing at notes that do not exist, and `live_jumps` reporting
+      those names to an agent that then could not open them. The writer now spells
+      with `vault::rel_text`, the rule every other text path in the repo follows,
+      and `session::portable_rel` reads both spellings back. The repair is
+      loss-free because `checked_rel` refuses `\` in a note name on every platform
+      — a backslash in this file can only be a separator some platform inserted.
     - **`workspace/mod.rs` crossed 1000 lines on the way in**, so the split the
       size notes had planned landed with it: `bar.rs` holds the bar's segments
       (`save_indicator`, `mode_label`, `word_badge`) and `STATUS_TTL`. Also

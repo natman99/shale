@@ -118,7 +118,9 @@ impl Workspace {
             sidebar_pinned: self
                 .sidebar_pinned
                 .as_ref()
-                .map(|path| path.display().to_string()),
+                // `/`-joined, like every other path this file holds: `display` would
+                // write `\` on Windows and the pin would come back naming nothing.
+                .map(shale_core::vault::rel_text),
             jumps_back: back
                 .into_iter()
                 .map(|jump| CoreJump {
@@ -291,12 +293,13 @@ impl Workspace {
         if let Some(word) = session.sidebar_view.as_deref() {
             self.sidebar_view = crate::sidebar::View::from_word(word).unwrap_or_default();
         }
-        // The pin, in the same spelling the tabs use. A pin to a note that has since been
-        // deleted is kept rather than dropped: the strip reports the read failure the same
-        // way a restored tab does, which is louder and more honest than quietly deciding
-        // the user did not mean it.
+        // The pin, in the same spelling the tabs use — repaired through `portable_rel`
+        // so a file written by a Windows Shale restores here too. A pin to a note that
+        // has since been deleted is kept rather than dropped: the strip reports the read
+        // failure the same way a restored tab does, which is louder and more honest than
+        // quietly deciding the user did not mean it.
         if let Some(pinned) = session.sidebar_pinned.as_deref() {
-            self.sidebar_pinned = Some(std::path::PathBuf::from(pinned));
+            self.sidebar_pinned = Some(shale_core::session::portable_rel(pinned));
         }
 
         // The graph filter, before any tab is opened: the graph tab's first frame is
