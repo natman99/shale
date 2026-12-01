@@ -165,6 +165,52 @@ fn the_strip_opens_and_closes(cx: &mut TestAppContext) {
     assert!(strip_visible(&window, cx), ":sidebar on opens it");
 }
 
+/// A panel opening or closing changes the text column, but it dirties the
+/// *workspace*, not the note: the note is never asked to re-measure, so its rows keep
+/// the break points of a column that no longer exists until the next keystroke happens
+/// to re-render it. The view has to notice the width moved and re-flow itself.
+#[gpui::test]
+fn the_strip_closing_reflows_the_note_without_another_keystroke(cx: &mut TestAppContext) {
+    let long = "x".repeat(600);
+    let (_dir, window) = vault_with(cx, &[("a.md", &format!("{long}\n"))]);
+    let cx = &mut VisualTestContext::from_window(window.into(), cx);
+    show_at(cx, &window, "a.md");
+    cx.run_until_parked();
+    repaint(cx);
+    let (wide, _) = layout(&window, cx);
+
+    cx.simulate_keystrokes("space b");
+    cx.run_until_parked();
+    // The frame that first sees the narrower column still paints at the old one
+    // (the scroller's bounds are a frame behind the layout), so the note has to ask
+    // for the frame it re-measures in — the live loop only draws on demand.
+    assert!(
+        frame_demand(cx) >= 1,
+        "the note asked for the frame it needs to re-measure its column"
+    );
+    repaint(cx);
+    let (narrow, right) = layout(&window, cx);
+    assert!(
+        narrow < wide,
+        "an open strip takes a column's width off the note: {narrow} vs {wide}"
+    );
+    assert!(
+        right - narrow <= px(1.),
+        "the row re-flowed to the narrower column without an input: {right} in {narrow}"
+    );
+
+    cx.simulate_keystrokes("space b");
+    cx.run_until_parked();
+    repaint(cx);
+    repaint(cx);
+    let (wide_again, right) = layout(&window, cx);
+    assert_eq!(wide_again, wide, "closing the strip gives the column back");
+    assert!(
+        right - wide <= px(1.),
+        "and the row fills it, not the narrow one: {right} in {wide}"
+    );
+}
+
 #[gpui::test]
 fn the_strip_survives_a_session_round_trip(cx: &mut TestAppContext) {
     let (_dir, window) = vault_with(cx, &[("a.md", OUTLINE)]);

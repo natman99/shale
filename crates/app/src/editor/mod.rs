@@ -308,6 +308,14 @@ pub struct MarkdownEditor {
     /// differs too.
     clipboard_mirror: Option<String>,
     scroll_handle: ScrollHandle,
+    /// The width this view last wrapped at — the scroller's content width as it was
+    /// **known at the start of the render**, which is one frame behind the layout.
+    /// A panel toggle, a split or a window resize dirties the *workspace*, not this
+    /// view, so nothing else asks the note to re-measure: the text keeps its old
+    /// break points and only rewraps when the next keystroke happens to re-render
+    /// it. `render` compares the two and re-runs itself one frame later, when the
+    /// new bounds have been recorded.
+    last_wrap_width: Pixels,
     /// Display lines captured during the last paint, for hit-testing. Written
     /// by the line element during paint, so it is crate-visible.
     pub(crate) hit_lines: Vec<HitLine>,
@@ -648,6 +656,8 @@ impl MarkdownEditor {
             vim: Vim::new(),
             clipboard_mirror: None,
             scroll_handle: ScrollHandle::default(),
+            // No measured width yet: the first frame that sees real bounds re-flows.
+            last_wrap_width: Pixels::default(),
             hit_lines: Vec::new(),
             #[cfg(test)]
             run_colours: Vec::new(),

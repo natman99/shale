@@ -96,6 +96,38 @@ fn ctrl_w_s_tiles_a_second_pane_below(cx: &mut TestAppContext) {
     );
 }
 
+/// A split changes the column the note wraps at, but the split dirties the
+/// workspace, not the note — so the note in the new pane keeps wrapping at the width
+/// of the pane that no longer exists until the next input. The view notices its
+/// measured width moved and re-flows on the following frame.
+#[gpui::test]
+fn a_split_reflows_the_note_without_another_keystroke(cx: &mut TestAppContext) {
+    let long = "x".repeat(600);
+    let (_dir, window) = vault_with(cx, &[("a.md", &format!("{long}\n"))]);
+    let mut cx = VisualTestContext::from_window(window.into(), cx);
+    show(&mut cx, &window, "a.md");
+    cx.run_until_parked();
+    repaint(&mut cx);
+    let (wide, _) = layout(&window, &mut cx);
+
+    cx.simulate_keystrokes("ctrl-w v");
+    cx.run_until_parked();
+    // What this pins is the outcome, not the demand: a split queues a frame of its
+    // own (the keyboard follows the split), so the window redraws either way and the
+    // count cannot be attributed to the note. `the_strip_closing_...` pins the
+    // demand, where the layout change asks for nothing else.
+    repaint(&mut cx);
+    let (narrow, right) = layout(&window, &mut cx);
+    assert!(
+        narrow < wide,
+        "a second column takes width off the pane: {narrow} vs {wide}"
+    );
+    assert!(
+        right - narrow <= px(1.),
+        "the row broke at the new column with no input in between: {right} in {narrow}"
+    );
+}
+
 /// `ctrl-w v` tiles sideways.
 #[gpui::test]
 fn ctrl_w_v_tiles_a_second_pane_beside(cx: &mut TestAppContext) {

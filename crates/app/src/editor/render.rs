@@ -86,6 +86,19 @@ impl Render for MarkdownEditor {
         // so j/k can step across wrapped rows. Rows that will be painted with a wide
         // face are measured with it, so their break points match the paint.
         let wrap_width = self.wrap_width();
+        // The bounds above are one frame behind the layout, and a layout change
+        // dirties the *workspace* — a panel going away, a split, a resize — never
+        // this view. So the frame that first sees the new width paints at the old
+        // one, and without this the note keeps its stale break points until some
+        // input happens to re-render it. Ask for one more frame whenever the width
+        // moved: by then the scroller's new bounds are recorded, and the re-run
+        // re-measures. It cannot chain — the re-run sees its own width and stops.
+        if wrap_width != self.last_wrap_width {
+            self.last_wrap_width = wrap_width;
+            if wrap_width > px(0.) {
+                cx.on_next_frame(window, |_editor, _window, cx| cx.notify());
+            }
+        }
         let row_styles = self.row_styles();
         // The `!p` readouts, computed at most once per edit and looked up per row. Copied
         // out rather than borrowed because the loop below asks the view for plenty else.
