@@ -141,14 +141,195 @@ impl VaultWindows {
     }
 }
 
+/// Where a claim's label ends, and where the Windows lock byte sits.
+///
+/// The label (a pid and a hostname, a few dozen bytes) is written at offset 0
+/// and never reaches this far; the lock starts here and never reaches back.
+/// That separation is what makes the label *readable*: a Windows byte-range lock
+/// blocks reads of the locked span from every other handle, including the one a
+/// second Shale would use to look up who holds the vault — so a lock laid over
+/// byte 0 means the refusal can never name the holder it is refusing. Unix
+/// `flock` is advisory and blocks nothing, but the label budget is kept the same
+/// on both so one format is written and read everywhere.
+const CLAIM_LOCK_OFFSET: u64 = 4096;
+/// The label's budget: it has to stay clear of [`CLAIM_LOCK_OFFSET`], and a pid
+/// plus a 255-byte hostname always does. The cap is here so a longer label some
+/// future version writes cannot silently walk into the locked span.
+const CLAIM_LABEL_MAX: usize = CLAIM_LOCK_OFFSET as usize - 1;
+/// How wide the Windows lock is. One byte would mean "held" on its own; a KiB
+/// keeps the overlap with an older Shale's lock (which spanned from byte 0 for
+/// 1 MiB) so the two versions still refuse each other across an upgrade.
+#[cfg(windows)]
+const CLAIM_LOCK_LEN: u32 = 1024;
+
+/// The `OVERLAPPED` naming the claim's byte range.
+///
+/// Both the lock and the unlock hand over one of these: `UnlockFileEx` releases
+/// only the span it is given, so an offset that does not match the lock leaves
+/// the vault claimed. The offset pair sits inside a nested anonymous union in
+/// `windows-sys`, so it is assembled here once rather than spelled out at both
+/// call sites. It is returned by value and bound to a local at each call, which
+/// is what keeps it alive across the FFI call — `LockFileEx` faults on a NULL
+/// `OVERLAPPED` on real Windows builds despite what MSDN says, verified with a
+/// standalone probe.
+#[cfg(windows)]
+fn claim_overlap() -> windows_sys::Win32::System::IO::OVERLAPPED {
+    use windows_sys::Win32::System::IO::{OVERLAPPED, OVERLAPPED_0, OVERLAPPED_0_0};
+    OVERLAPPED {
+        Internal: 0,
+        InternalHigh: 0,
+        Anonymous: OVERLAPPED_0 {
+            Anonymous: OVERLAPPED_0_0 {
+                Offset: (CLAIM_LOCK_OFFSET & 0xFFFF_FFFF) as u32,
+                OffsetHigh: (CLAIM_LOCK_OFFSET >> 32) as u32,
+            },
+        },
+        hEvent: std::ptr::null_mut(),
+    }
+}
+
+/// The machine this process is on, as the claim file records it.
+///
+/// The pid alone stopped being enough once a vault could live in a synced
+/// folder: a pid from another machine is a number nobody can act on, and the
+/// one thing the user *can* do — go close the other Shale — depends on knowing
+/// which machine holds the door. Windows names the machine through the
+/// environment (`COMPUTERNAME` is set for every session); unix asks the kernel,
+/// and `libc` is already the unix dependency the claim is built on.
+#[cfg(any(unix, windows))]
+pub(crate) fn host_name() -> Option<String> {
+    #[cfg(windows)]
+    {
+        std::env::var("COMPUTERNAME")
+            .ok()
+            .map(|host| host.trim().to_string())
+            .filter(|host| !host.is_empty())
+    }
+    #[cfg(unix)]
+    {
+        // `_POSIX_HOST_NAME_MAX` is 255, so 256 bytes cannot be too small and
+        // no platform-specific constant has to be named.
+        let mut buf = [0u8; 256];
+        if unsafe { libc::gethostname(buf.as_mut_ptr() as *mut libc::c_char, buf.len()) } != 0 {
+            return None;
+        }
+        let host = buf
+            .split(|byte| *byte == 0)
+            .next()
+            .and_then(|name| std::str::from_utf8(name).ok())
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        (!host.is_empty()).then_some(host)
+    }
+}
+
+/// Who a claim file says holds the vault, as read back by [`read_holder`].
+#[cfg(any(unix, windows))]
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Holder {
+    /// The claiming process's id. `None` when the file is empty or unreadable:
+    /// a claim held by a test, or one whose writer died before labelling it.
+    pid: Option<u32>,
+    /// The machine that wrote it. `None` when the file carries only a pid,
+    /// which is the shape an older Shale writes.
+    host: Option<String>,
+}
+
+/// Read the claim file. It never fails: a claim that cannot be read is still a
+/// claim somebody holds, and the refusal has to be sayable regardless.
+///
+/// The read is capped at the label's own budget rather than run to EOF with
+/// whatever buffer the standard library picks: on Windows a read whose buffer
+/// reaches into the locked span fails outright, so a reader asking for 8 KiB of
+/// a 13-byte file gets `ERROR_LOCK_VIOLATION` instead of the label. Staying
+/// under [`CLAIM_LOCK_OFFSET`] is what makes the holder readable at all.
+#[cfg(any(unix, windows))]
+fn read_holder(path: &Path) -> Holder {
+    use std::io::Read as _;
+    let Ok(file) = std::fs::File::open(path) else {
+        return Holder::default();
+    };
+    let mut text = String::new();
+    if file
+        .take(CLAIM_LABEL_MAX as u64)
+        .read_to_string(&mut text)
+        .is_err()
+    {
+        return Holder::default();
+    }
+    let mut lines = text.lines().map(str::trim);
+    Holder {
+        pid: lines.next().and_then(|pid| pid.parse::<u32>().ok()),
+        host: lines.next().filter(|host| !host.is_empty()).map(str::to_string),
+    }
+}
+
+/// The sentence that explains a refused claim, naming the machine when the
+/// claim file names one.
+///
+/// A foreign hostname changes what the user can do about it: no window closed
+/// *here* will free the vault, because the other Shale is on another machine
+/// sharing the folder — which is exactly what a synced `.shale/` produces. The
+/// message says so rather than leaving the user hunting for a window that does
+/// not exist.
+#[cfg(any(unix, windows))]
+fn claim_refusal(holder: &Holder) -> String {
+    let here = host_name();
+    let named = match (&holder.pid, &holder.host) {
+        (Some(pid), Some(host)) if here.as_deref() == Some(host.as_str()) => {
+            format!(" (pid {pid} here)")
+        }
+        (Some(pid), Some(host)) => format!(" (pid {pid} on {host})"),
+        (Some(pid), None) => format!(" (pid {pid})"),
+        (None, Some(host)) => format!(" (on {host})"),
+        (None, None) => String::new(),
+    };
+    let tail = match here.as_deref() {
+        Some(here) if holder.host.as_deref().is_some_and(|host| host != here) => {
+            " — that Shale runs on another machine over a synced folder; close it there, or keep `.shale/` out of the sync"
+        }
+        _ => " — close that one first",
+    };
+    format!("this vault is already open in another Shale{named}{tail}")
+}
+
+/// Label the claim after taking it: this pid on line 1, this machine on line 2.
+///
+/// The rewrite is exact (`set_len` to what was written) because the file is
+/// opened without truncating — truncating at open would erase the *holder's*
+/// label before the lock tells us there is a holder — and a stale tail from a
+/// longer previous label would otherwise read back as a wrong machine. Never
+/// fatal: a claim that is held but unlabelled is still a held claim.
+#[cfg(any(unix, windows))]
+fn write_claim(file: &mut File) {
+    use std::io::{Seek as _, Write as _};
+    let mut host = host_name().unwrap_or_default();
+    // The label has to end before the lock byte. A hostname long enough to
+    // reach it is shortened rather than allowed to lock the label away, and the
+    // cut is floored to a character boundary so a non-ASCII name cannot panic.
+    let room = CLAIM_LABEL_MAX - format!("{}\n\n", std::process::id()).len();
+    if host.len() > room {
+        let mut end = room;
+        while !host.is_char_boundary(end) {
+            end -= 1;
+        }
+        host.truncate(end);
+    }
+    let text = format!("{}\n{host}\n", std::process::id());
+    let _ = file.rewind();
+    let _ = file.write_all(text.as_bytes());
+    let _ = file.set_len(text.len() as u64);
+    let _ = file.flush();
+}
+
 /// Claim the vault for this process: an exclusive `flock` on `.shale/lock`.
 /// The kernel drops it when the process dies, however it dies, so a crashed
 /// Shale never leaves a vault unopenable; a live one holds the door shut.
-/// The file itself records the pid so a human can see who holds it.
+/// The file itself records the pid and the machine so a human can see who
+/// holds it — see [`write_claim`] and [`claim_refusal`].
 #[cfg(unix)]
 pub(crate) fn claim_vault(root: &Path) -> Result<Option<Claim>> {
-    use std::io::Read as _;
-    use std::io::Write as _;
     use std::os::unix::fs::OpenOptionsExt;
     use std::os::unix::io::AsRawFd;
     let path = root.join(".shale").join("lock");
@@ -163,20 +344,9 @@ pub(crate) fn claim_vault(root: &Path) -> Result<Option<Claim>> {
         .open(&path)
         .with_context(|| format!("open {}", path.display()))?;
     if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
-        let mut buf = String::new();
-        let _ = file.read_to_string(&mut buf);
-        let holder = buf.trim();
-        anyhow::bail!(
-            "this vault is already open in another Shale{} — close that one first",
-            if holder.is_empty() {
-                String::new()
-            } else {
-                format!(" (pid {holder})")
-            }
-        );
+        anyhow::bail!("{}", claim_refusal(&read_holder(&path)));
     }
-    let _ = file.write_all(format!("{}\n", std::process::id()).as_bytes());
-    let _ = file.flush();
+    write_claim(&mut file);
     Ok(Some(Claim(file)))
 }
 
@@ -188,7 +358,6 @@ pub(crate) fn claim_vault(root: &Path) -> Result<Option<Claim>> {
 /// that says "another Shale has this vault".
 #[cfg(windows)]
 pub(crate) fn claim_vault(root: &Path) -> Result<Option<Claim>> {
-    use std::io::Write as _;
     use std::os::windows::fs::OpenOptionsExt;
     use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::Foundation::{ERROR_LOCK_VIOLATION, GetLastError, HANDLE};
@@ -196,7 +365,6 @@ pub(crate) fn claim_vault(root: &Path) -> Result<Option<Claim>> {
         FILE_SHARE_READ, FILE_SHARE_WRITE, LOCKFILE_EXCLUSIVE_LOCK, LOCKFILE_FAIL_IMMEDIATELY,
         LockFileEx,
     };
-    use windows_sys::Win32::System::IO::OVERLAPPED;
 
     let path = root.join(".shale").join("lock");
     std::fs::create_dir_all(path.parent().unwrap())
@@ -210,43 +378,30 @@ pub(crate) fn claim_vault(root: &Path) -> Result<Option<Claim>> {
         .open(&path)
         .with_context(|| format!("open {}", path.display()))?;
 
-    // The lock spans more bytes than the pid line ever grows to, so a holder
-    // rewriting its pid never moves the locked window out from under us.
-    // The OVERLAPPED is a plain local: MSDN says NULL is allowed here, but
-    // `LockFileEx` faults on NULL on real Windows builds (verified with a
-    // standalone probe), so hand it a zeroed one and keep it alive across
-    // the call.
-    let mut ov: OVERLAPPED = unsafe { std::mem::zeroed() };
+    // The lock sits at `CLAIM_LOCK_OFFSET`, past the label, so a second Shale
+    // can still read who holds the vault: a byte-range lock blocks reads of the
+    // locked span from every other handle, and a lock laid over byte 0 would
+    // hide the very pid the refusal is trying to name. `claim_overlap` names the
+    // range, and the local keeps it alive across the call.
+    let mut ov = claim_overlap();
     let locked = unsafe {
         LockFileEx(
             file.as_raw_handle() as HANDLE,
             LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY,
             0,
-            1 << 20,
+            CLAIM_LOCK_LEN,
             0,
             &mut ov,
         )
     };
     if locked == 0 {
         if unsafe { GetLastError() } == ERROR_LOCK_VIOLATION {
-            let holder = std::fs::read_to_string(&path)
-                .ok()
-                .map(|s| s.trim().to_string())
-                .unwrap_or_default();
-            anyhow::bail!(
-                "this vault is already open in another Shale{} — close that one first",
-                if holder.is_empty() {
-                    String::new()
-                } else {
-                    format!(" (pid {holder})")
-                }
-            );
+            anyhow::bail!("{}", claim_refusal(&read_holder(&path)));
         }
         anyhow::bail!("could not claim the vault lock ({})", path.display());
     }
 
-    let _ = file.write_all(format!("{}\n", std::process::id()).as_bytes());
-    let _ = file.flush();
+    write_claim(&mut file);
     // The claim lives as long as the returned guard does, exactly like the
     // unix one: dropping it (vault services gone, process exiting) releases
     // the lock.
@@ -266,14 +421,15 @@ impl Drop for Claim {
     fn drop(&mut self) {
         use std::os::windows::io::AsRawHandle;
         use windows_sys::Win32::Storage::FileSystem::UnlockFileEx;
-        use windows_sys::Win32::System::IO::OVERLAPPED;
-        // Same rule as the lock: a real zeroed OVERLAPPED, never NULL.
-        let mut ov: OVERLAPPED = unsafe { std::mem::zeroed() };
+        // Same range as the lock — `UnlockFileEx` releases only the span it is
+        // handed, so an offset that does not match would leave the vault claimed
+        // until the handle closes.
+        let mut ov = claim_overlap();
         unsafe {
             UnlockFileEx(
                 self.0.as_raw_handle() as windows_sys::Win32::Foundation::HANDLE,
                 0,
-                1 << 20,
+                CLAIM_LOCK_LEN,
                 0,
                 &mut ov,
             );
@@ -766,5 +922,161 @@ impl Workspace {
             Err(e) => self.say(format!("{e:#}"), cx),
         }
         cx.notify();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A claim written on another machine has to say which one, and say what
+    /// the user can actually do about it: nothing closed here frees the vault.
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn a_claim_from_another_machine_names_that_machine() {
+        let here = host_name().expect("the tests run on a named machine");
+        let said = claim_refusal(&Holder {
+            pid: Some(82976),
+            host: Some(format!("{here}-elsewhere")),
+        });
+        assert!(
+            said.contains(&format!("pid 82976 on {here}-elsewhere")),
+            "the pid is useless without the machine it lives on: {said}"
+        );
+        assert!(
+            said.contains("another machine") && said.contains(".shale/"),
+            "the fix is on the other machine or in the sync, and the message says so: {said}"
+        );
+    }
+
+    /// The ordinary case — a second Shale on this machine — keeps the old
+    /// advice and does not send the user off to a machine that does not exist.
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn a_claim_from_this_machine_says_here_and_closes_here() {
+        let here = host_name().expect("the tests run on a named machine");
+        let said = claim_refusal(&Holder {
+            pid: Some(4242),
+            host: Some(here),
+        });
+        assert!(said.contains("pid 4242 here"), "same machine, one word: {said}");
+        assert!(
+            said.contains("close that one first") && !said.contains("another machine"),
+            "the window to close is on this machine: {said}"
+        );
+    }
+
+    /// A claim file written by an older Shale carries only a pid. It still
+    /// refuses, still names the pid, and invents no machine.
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn an_older_claim_file_with_only_a_pid_still_reads() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("lock");
+        std::fs::write(&path, "82976\n")?;
+        let holder = read_holder(&path);
+        assert_eq!(holder.pid, Some(82976));
+        assert_eq!(holder.host, None, "no line two, no machine invented");
+        let said = claim_refusal(&holder);
+        assert!(said.contains("(pid 82976)"), "the pid survives: {said}");
+        assert!(
+            said.contains("close that one first"),
+            "with no machine named, this machine is assumed: {said}"
+        );
+
+        // An empty or unreadable file is still a held claim: the refusal has to
+        // be sayable, and it must not invent a holder.
+        std::fs::write(&path, "")?;
+        let holder = read_holder(&path);
+        assert_eq!(holder, Holder::default());
+        assert!(
+            claim_refusal(&holder).contains("another Shale"),
+            "an unlabelled claim is still a claim"
+        );
+        assert_eq!(read_holder(&dir.path().join("absent")), Holder::default());
+        Ok(())
+    }
+
+    /// The label is rewritten exactly, not merely appended: a shorter new label
+    /// must not leave a longer previous label's tail behind, or the machine
+    /// read back is a word from the old one.
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn a_rewritten_claim_label_leaves_no_tail() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("lock");
+        std::fs::write(&path, "99999\nA-VERY-LONG-MACHINE-NAME-0001\n")?;
+        let mut file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&path)?;
+        write_claim(&mut file);
+        let holder = read_holder(&path);
+        assert_eq!(holder.pid, Some(std::process::id()));
+        assert_eq!(holder.host.as_deref(), host_name().as_deref());
+        Ok(())
+    }
+
+    /// The label has to survive the claim being held — that is the whole reason
+    /// the lock sits past it. A Windows byte-range lock fails any read whose
+    /// buffer reaches into the locked span, so this pins both halves: the lock
+    /// really is where it says it is, and the capped read still gets the holder.
+    /// A refusal that cannot read the label is a refusal that names nobody.
+    #[cfg(windows)]
+    #[test]
+    fn the_label_is_readable_while_the_claim_is_held() -> Result<()> {
+        use std::io::Read as _;
+        use std::os::windows::fs::OpenOptionsExt;
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::Foundation::HANDLE;
+        use windows_sys::Win32::Storage::FileSystem::{
+            FILE_SHARE_READ, FILE_SHARE_WRITE, LOCKFILE_EXCLUSIVE_LOCK,
+            LOCKFILE_FAIL_IMMEDIATELY, LockFileEx,
+        };
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("lock");
+        let holder = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .read(true)
+            .write(true)
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+            .open(&path)?;
+        let mut ov = claim_overlap();
+        assert_ne!(
+            unsafe {
+                LockFileEx(
+                    holder.as_raw_handle() as HANDLE,
+                    LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY,
+                    0,
+                    CLAIM_LOCK_LEN,
+                    0,
+                    &mut ov,
+                )
+            },
+            0,
+            "the test holds the claim now"
+        );
+
+        let mut holder = holder;
+        write_claim(&mut holder);
+        assert_eq!(
+            read_holder(&path).pid,
+            Some(std::process::id()),
+            "the pid reads back while the claim is held"
+        );
+        assert_eq!(read_holder(&path).host, host_name(), "and so does the machine");
+
+        // Not a vacuous test: an uncapped read does reach the locked span and
+        // does fail, which is the failure the capped read above avoids.
+        let wide = std::fs::File::open(&path).and_then(|mut file| {
+            let mut buf = vec![0u8; 8192];
+            file.read(&mut buf)
+        });
+        assert!(
+            wide.is_err(),
+            "a read that reaches into the locked span has to fail, or the lock is not where the claim says it is"
+        );
+        Ok(())
     }
 }
