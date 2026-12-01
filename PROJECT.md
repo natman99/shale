@@ -174,6 +174,19 @@ If the app is open it should inform the user when the MCP is used to edit files 
   added, so `pending_edits` and the strip both answer from disk. What is **not** built:
   the inline phantom-region overlay (P2.5b), per-connection selection, and any
   provenance badge saying which profile wrote what (P2.8). Thread 32 in Open threads.
+- **As built (2026-11-30): the tool list announces itself.** `initialize` advertises
+  `tools.listChanged`, and `crates/mcp/src/watch.rs` polls the same probe `tools/list`
+  consults and sends `notifications/tools/list_changed` on each **edge** — a window
+  opening or closing — never before the handshake. The request loop and the watcher
+  share one stdout writer (a channel drained by a writer thread), so a notification can
+  never interleave with a response mid-message. This was the "nice-to-have" in the rules
+  above, and it is the only thing that fixes the failure mode a client actually meets: a
+  client that lists once at connect keeps the list it froze there, so an agent whose
+  session started before the window opened never sees `live_*` at all, however long it
+  waits. `shale://status` stays the pollable contract for anything that prefers asking.
+  Fixed the same day: a `read_note` miss answers `no such note: <vault-relative>` as a
+  tool `isError` rather than a JSON-RPC failure carrying the machine's absolute path —
+  the old sentence named neither the miss nor the name to fix.
 
 ### Graph View
 

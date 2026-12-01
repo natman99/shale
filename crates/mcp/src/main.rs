@@ -2,7 +2,10 @@
 //!
 //! Protocol reference: https://modelcontextprotocol.io
 //! The subset implemented here: `initialize`, `notifications/initialized`, `ping`,
-//! `tools/list`, `tools/call`, `resources/list`, `resources/read`.
+//! `tools/list`, `tools/call`, `resources/list`, `resources/read` — and the one message
+//! this server sends without being asked, `notifications/tools/list_changed`
+//! ([`watch`]), which is how a client learns that the live half of its tool list
+//! appeared or went away while it was connected.
 //!
 //! Two modes, joined by a probe (roadmap P2.3):
 //!
@@ -28,6 +31,8 @@
 
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::{Context as _, Result};
 use clap::Parser;
@@ -40,6 +45,7 @@ mod pending_tools;
 mod query_tools;
 mod resources;
 mod vault_tools;
+mod watch;
 
 /// MCP protocol version implemented by this server.
 const PROTOCOL_VERSION: &str = "2025-06-18";
@@ -115,10 +121,44 @@ fn main() -> Result<()> {
         profile_name,
     };
 
-    let stdin = std::io::stdin();
-    let stdout = std::io::stdout();
-    let mut stdout = stdout.lock();
+    // One writer for stdout. The request loop answers, and the watcher speaks *between*
+    // requests; two threads writing to one pipe would interleave JSON mid-message. Every
+    // message goes through this channel and lands whole, in the order it was sent.
+    let (out, inbox) = std::sync::mpsc::channel::<String>();
+    // The connection's flag: cleared when stdin ends or stdout dies, and both helper
+    // threads stop on it.
+    let open = Arc::new(AtomicBool::new(true));
+    // Set by the `initialize` this connection answers; nothing may be sent before the
+    // handshake has agreed on a protocol with someone who can read it.
+    let initialized = Arc::new(AtomicBool::new(false));
 
+    let writer = {
+        let open = Arc::clone(&open);
+        std::thread::spawn(move || {
+            let stdout = std::io::stdout();
+            let mut stdout = stdout.lock();
+            while let Ok(message) = inbox.recv() {
+                if writeln!(stdout, "{message}")
+                    .and_then(|_| stdout.flush())
+                    .is_err()
+                {
+                    eprintln!("shale-mcp: stdout is gone; stopping");
+                    open.store(false, Ordering::Relaxed);
+                    break;
+                }
+            }
+        })
+    };
+
+    let watcher = {
+        let root = server.vault.root().to_path_buf();
+        let out = out.clone();
+        let open = Arc::clone(&open);
+        let initialized = Arc::clone(&initialized);
+        std::thread::spawn(move || watch::watch(&root, out, open, initialized))
+    };
+
+    let stdin = std::io::stdin();
     for line in stdin.lock().lines() {
         let line = line.context("reading stdin")?;
         if line.trim().is_empty() {
@@ -132,34 +172,52 @@ fn main() -> Result<()> {
                 continue;
             }
         };
-
-        // Notifications (no `id`) get no response.
-        let Some(id) = request.get("id").cloned() else {
-            continue;
-        };
-        let method = request
-            .get("method")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string();
-        let params = request.get("params").cloned().unwrap_or(json!({}));
-
-        let response = match dispatch(&server, &method, &params) {
-            Ok(result) => json!({
-                "jsonrpc": "2.0",
-                "id": id,
-                "result": result,
-            }),
-            Err(err) => json!({
-                "jsonrpc": "2.0",
-                "id": id,
-                "error": { "code": -32603, "message": err.to_string() },
-            }),
-        };
-        writeln!(stdout, "{response}").context("writing stdout")?;
-        stdout.flush().context("flushing stdout")?;
+        if let Some(response) = handle(&server, &request, &initialized)
+            // The writer is gone; there is nothing left to answer into.
+            && out.send(response.to_string()).is_err()
+        {
+            break;
+        }
     }
+
+    // Stdin ended. Stop the watcher, drop this thread's sender so the writer's `recv`
+    // ends, and join both — so the last response is on the wire before the process is.
+    open.store(false, Ordering::Relaxed);
+    drop(out);
+    let _ = watcher.join();
+    let _ = writer.join();
     Ok(())
+}
+
+/// One message in, one answer out. `None` for a message with no `id` — a notification
+/// (`notifications/initialized` is the usual one) gets no response, which is what the
+/// protocol asks for.
+///
+/// `initialize` also opens the connection to server-initiated messages: the watcher
+/// holds this same flag and stays quiet until the handshake has named a protocol.
+fn handle(server: &Server, request: &Value, initialized: &AtomicBool) -> Option<Value> {
+    let id = request.get("id").cloned()?;
+    let method = request
+        .get("method")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    let params = request.get("params").cloned().unwrap_or(json!({}));
+    if method == "initialize" {
+        initialized.store(true, Ordering::Relaxed);
+    }
+    Some(match dispatch(server, &method, &params) {
+        Ok(result) => json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "result": result,
+        }),
+        Err(err) => json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "error": { "code": -32603, "message": err.to_string() },
+        }),
+    })
 }
 
 /// The profile this connection runs as.
@@ -240,7 +298,10 @@ fn dispatch(server: &Server, method: &str, params: &Value) -> Result<Value> {
             "protocolVersion": PROTOCOL_VERSION,
             // Resources as well as tools: the status contract, the command table and
             // the scope this connection has are context to read, not actions to take.
-            "capabilities": { "tools": {}, "resources": {} },
+            // `listChanged` is the promise [`watch`] keeps — the live half of the tool
+            // list moves when a window opens or closes, and this tells a client it may
+            // be pushed a re-list instead of having to reconnect to find out.
+            "capabilities": { "tools": { "listChanged": true }, "resources": {} },
             "serverInfo": {
                 "name": "shale-mcp",
                 "version": env!("CARGO_PKG_VERSION"),
@@ -359,6 +420,11 @@ mod tests {
             result["capabilities"]["resources"].is_object(),
             "the resources half is advertised, or a client will never ask for it"
         );
+        assert_eq!(
+            result["capabilities"]["tools"]["listChanged"], true,
+            "the live half of the list moves mid-session; a client that is not told it \
+             may be pushed a re-list keeps the list it froze at connect"
+        );
         Ok(())
     }
 
@@ -395,6 +461,80 @@ mod tests {
         assert!(
             !names.iter().any(|name| name.starts_with("live_")),
             "no live tool is offered that cannot be called"
+        );
+        Ok(())
+    }
+
+    /// With a window answering, the live half joins the list — named in order again, so
+    /// the pair of tests says the probe decides the list and decides nothing else.
+    #[test]
+    fn tools_list_with_a_window_is_every_door() -> Result<()> {
+        use crate::live::tests::FakeWindow;
+
+        let (dir, server) = fixture(None, McpProfile::default(), None);
+        let window = FakeWindow::start()?;
+        window.lock().write(dir.path())?;
+
+        let result = dispatch(&server, "tools/list", &json!({}))?;
+        let names: Vec<String> = result["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|tool| tool["name"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "list_notes",
+                "read_note",
+                "write_note",
+                "search_notes",
+                "backlinks",
+                "list_queries",
+                "read_query",
+                "run_query",
+                "pending_edits",
+                "retract_pending",
+                "live_status",
+                "live_note",
+                "live_selection",
+                "live_jumps",
+            ],
+            "the live half rides on the end, in the order `live::definitions` gives it"
+        );
+        Ok(())
+    }
+
+    /// The loop's seam, which is all of its logic beyond moving bytes: a notification
+    /// gets no answer, and only the `initialize` answer lets the watcher start
+    /// announcing — a message before the handshake goes to a client that has not agreed
+    /// on a protocol yet.
+    #[test]
+    fn the_loop_answers_requests_and_opens_the_door_on_initialize() -> Result<()> {
+        let (_d, server) = fixture(None, McpProfile::default(), None);
+        let initialized = AtomicBool::new(false);
+
+        let notification = json!({ "jsonrpc": "2.0", "method": "notifications/initialized" });
+        assert!(
+            handle(&server, &notification, &initialized).is_none(),
+            "a notification has no id, so there is nothing to answer"
+        );
+        assert!(
+            !initialized.load(Ordering::Relaxed),
+            "a notification is not a handshake"
+        );
+
+        let answer = handle(
+            &server,
+            &json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {} }),
+            &initialized,
+        )
+        .expect("a request with an id gets an answer");
+        assert_eq!(answer["id"], 1);
+        assert_eq!(answer["result"]["serverInfo"]["name"], "shale-mcp");
+        assert!(
+            initialized.load(Ordering::Relaxed),
+            "the handshake is what lets the watcher announce a changed list"
         );
         Ok(())
     }

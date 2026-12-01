@@ -156,8 +156,11 @@ fn unavailable(why: &str) -> Result<Value> {
     )))
 }
 
+/// The live tests, and the fake window they all stand on — `pub(crate)` because
+/// `main`'s tests need a window answering to pin the *full* tool list, and a second
+/// fake responder would be a second opinion on what a window does.
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::io::{Read, Write};
     use std::net::TcpListener;
 
@@ -166,13 +169,13 @@ mod tests {
     /// A stand-in for a Shale window: answers the four paths over loopback, token
     /// required, one reply per connection. The responder thread lives as long the
     /// test process does, which is fine for a test that only ever asks it questions.
-    struct FakeWindow {
+    pub(crate) struct FakeWindow {
         port: u16,
         token: String,
     }
 
     impl FakeWindow {
-        fn start() -> Result<FakeWindow> {
+        pub(crate) fn start() -> Result<FakeWindow> {
             let listener = TcpListener::bind(shale_core::live::local_addr())?;
             let port = listener.local_addr()?.port();
             let token = shale_core::live::token();
@@ -235,7 +238,7 @@ mod tests {
         }
 
         /// The lock a running window would have left.
-        fn lock(&self) -> Lock {
+        pub(crate) fn lock(&self) -> Lock {
             Lock {
                 pid: std::process::id(),
                 port: self.port,
