@@ -261,7 +261,10 @@ fn read_holder(path: &Path) -> Holder {
     let mut lines = text.lines().map(str::trim);
     Holder {
         pid: lines.next().and_then(|pid| pid.parse::<u32>().ok()),
-        host: lines.next().filter(|host| !host.is_empty()).map(str::to_string),
+        host: lines
+            .next()
+            .filter(|host| !host.is_empty())
+            .map(str::to_string),
     }
 }
 
@@ -959,7 +962,10 @@ mod tests {
             pid: Some(4242),
             host: Some(here),
         });
-        assert!(said.contains("pid 4242 here"), "same machine, one word: {said}");
+        assert!(
+            said.contains("pid 4242 here"),
+            "same machine, one word: {said}"
+        );
         assert!(
             said.contains("close that one first") && !said.contains("another machine"),
             "the window to close is on this machine: {said}"
@@ -1030,8 +1036,8 @@ mod tests {
         use std::os::windows::io::AsRawHandle;
         use windows_sys::Win32::Foundation::HANDLE;
         use windows_sys::Win32::Storage::FileSystem::{
-            FILE_SHARE_READ, FILE_SHARE_WRITE, LOCKFILE_EXCLUSIVE_LOCK,
-            LOCKFILE_FAIL_IMMEDIATELY, LockFileEx,
+            FILE_SHARE_READ, FILE_SHARE_WRITE, LOCKFILE_EXCLUSIVE_LOCK, LOCKFILE_FAIL_IMMEDIATELY,
+            LockFileEx,
         };
         let dir = tempfile::tempdir()?;
         let path = dir.path().join("lock");
@@ -1065,7 +1071,11 @@ mod tests {
             Some(std::process::id()),
             "the pid reads back while the claim is held"
         );
-        assert_eq!(read_holder(&path).host, host_name(), "and so does the machine");
+        assert_eq!(
+            read_holder(&path).host,
+            host_name(),
+            "and so does the machine"
+        );
 
         // Not a vacuous test: an uncapped read does reach the locked span and
         // does fail, which is the failure the capped read above avoids.
