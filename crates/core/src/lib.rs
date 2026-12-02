@@ -15,6 +15,7 @@ pub mod fuzzy;
 pub mod glob;
 pub mod gm;
 pub mod graph;
+pub mod initiative;
 pub mod lens;
 pub mod live;
 pub mod markdown;

@@ -172,6 +172,12 @@ pub enum Outcome {
     ReviewNext,
     /// `[a` was typed: the marker to the previous pending hunk.
     ReviewPrev,
+    /// `]t` was typed: move the initiative tracker's turn to the next row (roadmap
+    /// P7.1). The engine has no idea a table is an initiative table, let alone whose
+    /// turn it is, so this is a request like `]a` rather than an edit of its own.
+    TurnNext,
+    /// `[t` was typed: the turn to the previous row.
+    TurnPrev,
     /// `y` was typed with the cursor on a line the review overlay is showing (roadmap
     /// P2.5b): accept that hunk. The engine knows only that a proposal is sitting on
     /// this line — the queue, the diff and the note it belongs to all belong to the
@@ -589,7 +595,8 @@ impl Vim {
             self.command.clear();
             return outcome;
         }
-        // `]a` / `[a`: the agent-review marker's next and previous. The bracket was a
+        // The bracket commands: `]a` / `[a` hop the agent-review marker, and `]t` /
+        // `[t` move the initiative tracker's turn (roadmap P7.1). The bracket was a
         // plain one, so this is the only key that can finish the chord; anything else
         // cancels it and does nothing, which is what vim does with a `]` command it
         // has no use for.
@@ -601,6 +608,8 @@ impl Vim {
             return match (forward, key) {
                 (true, Key::Char('a')) => Outcome::ReviewNext,
                 (false, Key::Char('a')) => Outcome::ReviewPrev,
+                (true, Key::Char('t')) => Outcome::TurnNext,
+                (false, Key::Char('t')) => Outcome::TurnPrev,
                 _ => Outcome::Stay,
             };
         }

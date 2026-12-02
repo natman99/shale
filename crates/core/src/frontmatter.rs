@@ -808,6 +808,128 @@ fn json_prop(key: &str, value: &serde_json::Value, ordinal: Option<usize>) -> Pr
     }
 }
 
+/// Where a top-level `key:` line lives, and what follows the colon.
+struct KeyLine {
+    /// Byte just after the colon.
+    after_colon: usize,
+    /// Byte the line ends at, excluding a trailing `\r`.
+    end: usize,
+    /// What the author wrote after the colon, trimmed.
+    value: String,
+}
+
+/// The edit that sets a top-level scalar property to `value`, or refuses.
+///
+/// This is the writer the initiative tracker's `round:` needs (roadmap P7.1 ruling 4), and
+/// it is deliberately narrow: **one top-level key, one scalar value**. The bounds are the
+/// ones `:rename-key` already works inside — the block only, the top level only, and the
+/// value span only — because the block is the author's YAML and Shale never reformats it.
+///
+/// - No block at all: the edit writes one (`---\nkey: value\n---\n` at the top of the note).
+/// - A block that never closes, a malformed block, or a JSON block: refused. The first two
+///   would mean writing a second fence into a broken one, and JSON is read and never
+///   rewritten (EDGE-14).
+/// - The key written twice at the top level: refused rather than guessing which one the
+///   reader meant.
+/// - The key written as a list (`key:` with items under it): refused rather than turning a
+///   list into a number.
+///
+/// The returned range is against `text`, and the replacement keeps the author's own spacing
+/// after the colon.
+pub fn set_number(text: &str, key: &str, value: &str) -> Result<(usize, usize, String), String> {
+    let skip = if text.starts_with('\u{feff}') {
+        '\u{feff}'.len_utf8()
+    } else {
+        0
+    };
+    let Some(block) = block(text) else {
+        if text[skip..].starts_with(FENCE) {
+            // A fence at the top with no closing fence is prose the parser refused
+            // (EDGE-2); writing a block of our own into it would bury the note's own text.
+            return Err("the properties block never closes".to_string());
+        }
+        return Ok((skip, skip, format!("{FENCE}\n{key}: {value}\n{FENCE}\n")));
+    };
+    if let Some(why) = &block.malformed {
+        return Err(format!("the properties block will not parse: {why}"));
+    }
+
+    // Walk the block's own lines, keeping byte offsets, so the edit can name a span.
+    let mut at = block.bytes.0;
+    let mut lines: Vec<(usize, &str)> = Vec::new();
+    for line in text[block.bytes.0..block.bytes.1].split('\n') {
+        lines.push((at, line));
+        at += line.len() + 1;
+    }
+    // lines[0] is the opening fence; the closing fence is the last one.
+    let body = &lines[1..lines.len().saturating_sub(1).max(1)];
+    if body
+        .iter()
+        .any(|(_, line)| line.trim_start().starts_with('{'))
+    {
+        return Err("a JSON properties block is never rewritten".to_string());
+    }
+
+    let mut found: Vec<KeyLine> = Vec::new();
+    let mut close: Option<usize> = None;
+    for (ix, &(start, raw)) in lines.iter().enumerate() {
+        let line = raw.trim_end_matches('\r');
+        // lines[0] is the opening fence, never the closing one.
+        if ix > 0 && (line.trim() == FENCE || line.trim() == "...") {
+            close = Some(start);
+            continue;
+        }
+        if ix == 0 {
+            continue;
+        }
+        let trimmed = line.trim();
+        // Blank lines, comments, and anything indented or dashed (a list item or a nested
+        // map's continuation) are not a top-level key of their own.
+        if trimmed.is_empty()
+            || trimmed.starts_with('#')
+            || line.starts_with(' ')
+            || line.starts_with('\t')
+            || trimmed.starts_with('-')
+        {
+            continue;
+        }
+        let Some((name, rest)) = split_key(trimmed) else {
+            continue;
+        };
+        if name != key {
+            continue;
+        }
+        let colon = start + line.find(':').unwrap_or(0);
+        found.push(KeyLine {
+            after_colon: colon + 1,
+            end: start + line.len(),
+            value: rest.trim().to_string(),
+        });
+    }
+
+    match found.len() {
+        0 => {
+            let at = close.ok_or("the properties block has no closing fence")?;
+            Ok((at, at, format!("{key}: {value}\n")))
+        }
+        1 => {
+            let line = &found[0];
+            if line.value.is_empty() {
+                return Err(format!("`{key}` is written as a list, not a number"));
+            }
+            // Keep the author's spacing after the colon; replace only the value itself.
+            let value_start = line.after_colon
+                + text[line.after_colon..line.end]
+                    .find(|c: char| !c.is_whitespace())
+                    .unwrap_or(0);
+            Ok((value_start, line.end, value.to_string()))
+        }
+        n => Err(format!(
+            "the note writes `{key}` {n} times — one of them has to go first"
+        )),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1164,6 +1286,95 @@ mod tests {
                 ("base".into(), "&anchor value".into(), Kind::Text, None),
                 ("copy".into(), "*anchor".into(), Kind::Text, None),
             ]
+        );
+    }
+
+    /// The note's text with one `set_number` edit applied — the shape the caller splices.
+    fn set(text: &str, key: &str, value: &str) -> Result<String, String> {
+        match set_number(text, key, value) {
+            Ok((start, end, new)) => {
+                let mut out = text.to_string();
+                out.replace_range(start..end, &new);
+                Ok(out)
+            }
+            Err(why) => Err(why),
+        }
+    }
+
+    #[test]
+    fn a_note_with_no_block_gets_one() {
+        assert_eq!(
+            set("body\n", "round", "3").unwrap(),
+            "---\nround: 3\n---\nbody\n"
+        );
+    }
+
+    #[test]
+    fn a_new_key_is_written_inside_the_block_not_after_it() {
+        let out = set("---\nsession: 12\n---\nbody\n", "round", "3").unwrap();
+        assert_eq!(out, "---\nsession: 12\nround: 3\n---\nbody\n");
+    }
+
+    #[test]
+    fn an_existing_value_is_replaced_and_the_authors_spacing_survives() {
+        assert_eq!(
+            set("---\nround:   2\nsession: 12\n---\n", "round", "5").unwrap(),
+            "---\nround:   5\nsession: 12\n---\n"
+        );
+        // A quoted scalar becomes the number the reader asked for.
+        assert_eq!(
+            set("---\nround: \"2\"\n---\n", "round", "5").unwrap(),
+            "---\nround: 5\n---\n"
+        );
+    }
+
+    #[test]
+    fn the_key_is_matched_exactly_as_the_reader_named_it() {
+        // Case-significant, like every other key: `Round:` is the author's key, not the
+        // mode's, so the mode writes its own rather than overwriting theirs.
+        let out = set("---\nRound: 2\n---\n", "round", "5").unwrap();
+        assert_eq!(out, "---\nRound: 2\nround: 5\n---\n");
+    }
+
+    #[test]
+    fn a_key_written_twice_is_refused_rather_than_guessed() {
+        assert!(set("---\nround: 1\nround: 2\n---\n", "round", "5").is_err());
+    }
+
+    #[test]
+    fn a_key_written_as_a_list_is_not_turned_into_a_number() {
+        assert!(set("---\nround:\n  - 1\n  - 2\n---\n", "round", "5").is_err());
+    }
+
+    #[test]
+    fn a_json_block_is_read_but_never_rewritten() {
+        assert!(set("---\n{\"round\": 2}\n---\n", "round", "5").is_err());
+    }
+
+    #[test]
+    fn a_block_that_never_closes_is_refused_rather_than_buried() {
+        assert!(set("---\nround: 2\nno closing fence here\n", "round", "5").is_err());
+    }
+
+    #[test]
+    fn a_bom_stays_at_byte_zero_and_the_block_goes_after_it() {
+        let out = set("\u{feff}body\n", "round", "3").unwrap();
+        assert_eq!(out, "\u{feff}---\nround: 3\n---\nbody\n");
+    }
+
+    #[test]
+    fn the_writer_leaves_the_rest_of_the_note_alone() {
+        let out = set(
+            "---\nsession: 12\n---\n# The Fight\n\nbody text\n",
+            "round",
+            "3",
+        )
+        .unwrap();
+        assert!(out.ends_with("# The Fight\n\nbody text\n"), "{out}");
+        // And what it wrote is a property the parser reads back.
+        assert_eq!(
+            props(&out)[1],
+            ("round".into(), "3".into(), Kind::Number, None)
         );
     }
 }

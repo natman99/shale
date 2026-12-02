@@ -514,6 +514,29 @@ fn bracket_a_requests_the_review_marker() {
     assert!(!vim.awaiting_chord(), "the chord is over");
 }
 
+/// `]t` and `[t` ask for the initiative tracker's next and previous turn (roadmap
+/// P7.1). The engine never sees the table: it only knows a bracket chord was finished,
+/// and the window decides what the marker means.
+#[test]
+fn bracket_t_requests_the_initiative_turn() {
+    let mut vim = Vim::new();
+    let mut b = buf();
+    b.set_cursor(2);
+    type_keys(&mut vim, "]", &mut b);
+    assert_eq!(
+        vim.handle_normal_key(Key::Char('t'), &mut b, &mut ViewSlot::new()),
+        Outcome::TurnNext
+    );
+    type_keys(&mut vim, "[", &mut b);
+    assert_eq!(
+        vim.handle_normal_key(Key::Char('t'), &mut b, &mut ViewSlot::new()),
+        Outcome::TurnPrev
+    );
+    assert_eq!(b.cursor(), 2, "and the note was never touched");
+    assert_eq!(b.text(), "hello world\nsecond line\nthird");
+    assert!(!vim.awaiting_chord(), "the chord is over");
+}
+
 /// A `]` that does not get its `a` is a command Shale has no use for: it is
 /// cancelled, and the key that cancelled it is not run either — so `]x` does not
 /// delete a character.
