@@ -127,6 +127,19 @@ impl Workspace {
             .map(|editor| editor.read_with(cx, |editor, _cx| editor.text()))
             .unwrap_or_default()
     }
+    /// How many painted rows carry the initiative tracker's gutter bar (roadmap P7.1).
+    /// Only the tests ask, and they ask because a bar that is computed but never reaches
+    /// the frame is exactly the bug this surface has to survive.
+    #[cfg(test)]
+    pub(crate) fn painted_turn_bars<C: gpui::AppContext>(&self, cx: &C) -> usize {
+        self.editor()
+            .map(|editor| {
+                editor.read_with(cx, |editor, _cx| {
+                    editor.hit_lines.iter().filter(|line| line.turn_bar).count()
+                })
+            })
+            .unwrap_or_default()
+    }
     #[cfg(test)]
     pub(crate) fn buffer_is_dirty<C: gpui::AppContext>(&self, cx: &C) -> bool {
         self.editor()

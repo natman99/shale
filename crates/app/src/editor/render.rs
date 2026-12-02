@@ -13,6 +13,7 @@ use shale_core::vim::{Key, Mode};
 use crate::acts::*;
 use crate::dim;
 use crate::image;
+use crate::line::marks::GutterMark;
 use crate::line::{DiffRow, LineElement};
 use crate::preview::{LineLayout, PieceMap};
 use crate::table_view;
@@ -60,11 +61,20 @@ impl Render for MarkdownEditor {
         // from, and a stale record would put a caret in a row that is no longer drawn.
         self.embed_hits.clear();
         self.input_registered = false;
-        let context = match self.vim.mode() {
+        let mut context = match self.vim.mode() {
             Mode::Insert => "vim-insert",
             Mode::Visual | Mode::VisualLine => "vim-visual",
             Mode::Normal => "vim-normal",
-        };
+        }
+        .to_string();
+        // The tracker's own layer of the keymap context (roadmap P7.1): on when the
+        // caret stands in an initiative table, wherever in it (EDGE-I2). Nothing binds
+        // it yet — `]t`/`[t` are the vim engine's bracket chords and the verbs are
+        // command words — so this is the mode announcing itself, which is what a future
+        // tracker key or the cue chips (P7.10) will hang from.
+        if self.in_initiative_table() {
+            context.push_str(" initiative");
+        }
 
         let line_count = self.note.buffer.borrow().line_count();
         let cursor = self.note.buffer.borrow().cursor();
@@ -147,6 +157,27 @@ impl Render for MarkdownEditor {
             &collapsed,
         );
         let table_rows: Vec<bool> = plans.iter().map(|plan| plan.is_some()).collect();
+        // The initiative tracker's paint (roadmap P7.1): which row of an initiative
+        // table is up, and which rows read as down. One scan per frame, over the same
+        // text the grid plans come from (EDGE-I15). A table without an `Init` column is
+        // not in here at all — the one-special-table rule, seen from the renderer.
+        let tracker = shale_core::initiative::marks(self.note.buffer.borrow().text());
+        let mut turn_rows = vec![false; line_count];
+        let mut down_alpha = vec![1.0f32; line_count];
+        for mark in &tracker {
+            let (Some(turn), Some(alpha)) =
+                (turn_rows.get_mut(mark.row), down_alpha.get_mut(mark.row))
+            else {
+                continue;
+            };
+            *turn |= mark.turn;
+            if mark.down {
+                // The same quiet the focus ramp already means, so a down combatant
+                // dims the way a distant block does rather than inventing a fourth
+                // strength. The text still says `0/40`; only the paint changes.
+                *alpha = dim::RAMP[2];
+            }
+        }
         // Images: a row that is nothing but an embed is painted as the picture
         // while the cursor is elsewhere in the note. Whether a row shows the
         // picture or its source follows the same live-preview rule as every
@@ -380,7 +411,7 @@ impl Render for MarkdownEditor {
         }
 
         div()
-            .key_context(context)
+            .key_context(context.as_str())
             .track_focus(&self.focus_handle)
             .size_full()
             // The note is text, so the note's cursor is a caret — except over a row
@@ -908,7 +939,8 @@ impl Render for MarkdownEditor {
                             && dl.start == self.note.buffer.borrow().line_start(dl.row);
                         // How much of this line's colour survives. A row the
                         // dimming system does not mention is drawn in full.
-                        let dim = alphas.get(dl.row).copied().unwrap_or(1.0);
+                        let dim = alphas.get(dl.row).copied().unwrap_or(1.0)
+                            * down_alpha.get(dl.row).copied().unwrap_or(1.0);
                         // A heading whose section is folded shut carries a marker
                         // with the number of hidden rows, on the row's last
                         // display line (a wrapped heading gets one marker, not one
@@ -1016,7 +1048,17 @@ impl Render for MarkdownEditor {
                                 palette: Rc::clone(&self.palette),
                                 fold,
                                 diff,
-                                gutter: Vec::new(),
+                                // The marked row hangs a bar in the gutter, in the
+                                // palette's accent: whose turn it is, said without
+                                // adding a glyph to the note (rulings 3 and 10).
+                                gutter: if turn_rows.get(dl.row).copied().unwrap_or(false) {
+                                    vec![GutterMark::Bar {
+                                        width: px(2.),
+                                        color: self.palette.accent,
+                                    }]
+                                } else {
+                                    Vec::new()
+                                },
                                 // A fenced block's rows are code: a `!p` in one is a line
                                 // of a snippet, not a request. The render pass is the only
                                 // thing here that knows a row is code, so the decision is

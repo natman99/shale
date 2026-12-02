@@ -112,10 +112,11 @@ below. The other half of what P4.16 unblocked does **not** price the way that se
 did: P6.10 is Canvas **C3**, and Canvas C1 (the jsoncanvas viewer) and C2 (P5.6, editing)
 have never been built — no `jsoncanvas` or canvas view exists in `crates/` at all. P6.10
 is blocked on that machinery, not ready; if canvas is wanted, C1 is the next canvas step.
-What is genuinely open and unblocked: P7.1 (initiative tracker — the dice grammar, math,
-and now the `rolls` table all landed), P7.10's cue and counter chips (the `relative:`
-half shipped with the query machinery), P3.2's move/exchange/rotate, and the unscheduled
-split round the 2026-11-17 note above records as owed. **Closed later the same day as
+What is genuinely open and unblocked: P7.10's cue and counter chips (the `relative:` half
+shipped with the query machinery), P3.2's move/exchange/rotate, and the unscheduled split
+round the 2026-11-17 note above records as owed. **P7.1 closed the same day as P7.4's
+audit: the initiative tracker** (`]t`/`[t`, `:damage`, `:heal`, `:condition`, `:round`,
+`:inspect`), which the dice work had unblocked. **Closed later the same day as
 P7.4:** P7.2 inline dice (`:roll` / `:reroll`, the write-back annotation, the `rolls`
 table at schema v7) and P7.9 — which the audit found **already shipped** as P4.15's
 M2/M3 chip and never marked, a mirror orphan now on the record.
@@ -2444,9 +2445,30 @@ table model) and because they are the clearest thing Shale does that Obsidian do
 The scope guard is binding: **a narrative combat tracker, not a VTT** — no grid, no
 token-pushing, no range/LOS math.
 
-- **P7.1 Initiative tracker** (brainstorm ✅) — a mode over a plain markdown table: the
-  table *is* the state, an `initiative` keymap context on those lines, the renderer
-  paints whose turn it is. Not a new surface.
+- **P7.1 Initiative tracker — closed 2026-12-01** (brainstorm ✅) — a mode over a plain
+  markdown table: the table *is* the state, an `initiative` keymap context on those lines,
+  the renderer paints whose turn it is. Not a new surface. **As built** (design record:
+  `initiative-plan.md`, at the repo root): the table test is the header — a cell reading
+  `Init` or `Initiative` makes it a fight, and a table without one gets no context, no
+  paint and no verbs, which is the one-special-table rule answered by the header rather
+  than by a config key. The turn is a `>` at the start of one row's first cell, so it is
+  text: `:raw` shows it, an agent reads it, and one `u` takes a whole move back. `]t`/`[t`
+  walk the rows in the GM's order (never sorted — the rows are in turn order because the
+  GM put them there) and wrap; moving off a row ticks that row's counted conditions in the
+  same undo group. The verbs are command words because they carry numbers: `:damage n`
+  (past zero is a real number in the 2014 rules), `:heal n` (capped at the cell's maximum),
+  `:condition name [n]` (a bare name clears), `:round [n]`, and `:inspect`. The round is
+  the note's `round:` property — a `props` row a `.shq` can answer "rounds per fight"
+  from — written by a new narrow `frontmatter::set_number` that touches only the value
+  span. `:inspect` writes one `![[<combatant>#statblock]]` line under the table and
+  rewrites it rather than stacking it. The paint is a gutter bar in `accent` on the marked
+  row, and the focus ramp's quiet on a row whose HP reads at or below zero; **the round is
+  not painted beside the header row** — the property line is already in the note's
+  frontmatter, and a label drawn over the grid is a shaped-text job this round did not
+  need (recorded in `initiative-plan.md`). Every verb is one undo group that skips the vim
+  `.` register, refuses a read-only buffer without reporting a number that never reached a
+  file, and leaves the caret where it was. MCP needs nothing new: the state is plain text,
+  so `read_note` already answers whose turn it is.
 - **P7.2 Inline dice — closed 2026-11-27** (brainstorm ✅) — `!dice 2d20+4` in a note; the
   roll is written back into the line (user ruling: dice results may mutate the source file;
   rolls-only-in-DB was offered and declined). **As built:** the line's first word is `!r`

@@ -10,11 +10,13 @@
 //! - [`actions`]: the handlers the key context binds
 //! - [`input`]: gpui's input surface (IME, paste, clicks)
 //! - [`overlay`]: a queued agent proposal painted in the note (roadmap P2.5b)
+//! - [`initiative`]: the initiative tracker's verbs, applied as buffer edits (P7.1)
 
 mod actions;
 pub(crate) mod blockid;
 pub(crate) mod embeds;
 pub(crate) mod frontmatter;
+pub(crate) mod initiative;
 mod input;
 pub(crate) mod overlay;
 pub(crate) mod query_view;

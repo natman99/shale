@@ -193,6 +193,26 @@ pub(crate) enum Ex {
     /// the result back into the line. One command for the first roll and every reroll;
     /// the brainstorm's `:reroll` survives as the alias.
     Roll,
+    /// The initiative tracker (roadmap P7.1). Every one of these acts on the **marked
+    /// row** — the row whose first cell carries the `>` — not on the caret's row, and
+    /// the caret only decides which table is in hand.
+    /// `damage n` / `dmg n`: subtract from the marked row's HP. Below zero is a real
+    /// number in the 2014 rules, so the verb does not clamp it. `None` is the bare
+    /// word: the number is the whole command, and the verb says so rather than
+    /// pretending the word alone meant something.
+    Damage(Option<i64>),
+    /// `heal n`: add to it, capped at the maximum when the cell carries one.
+    Heal(Option<i64>),
+    /// `condition name [n]`: set or replace one entry on the marked row, counting it
+    /// down when the turn leaves; with no number, clear the entry. `None` for the name
+    /// is the bare word, which names nothing to set.
+    Condition(Option<String>, Option<i64>),
+    /// `round` / `round n`: the note's `round:` property. Bare advances it by one; a
+    /// number says what the round is.
+    Round(Option<i64>),
+    /// `inspect`: one `![[<combatant>#statblock]]` line under the table, rewritten
+    /// rather than stacked.
+    Inspect,
     /// The panes (roadmap P3.2). vim's window commands, spelled the way vim does:
     /// `split`/`sp` stacks a second pane under this one, `vsplit`/`vs` puts one
     /// beside it, `close`/`clo` closes this pane (its notes written first), and
@@ -291,6 +311,13 @@ impl Ex {
             Ex::GmScreen => "gm.screen",
             Ex::Session(_) => "gm.session",
             Ex::Roll => "dice.roll",
+            // The tracker's own area: `fight.` because the row in hand is a fight's
+            // turn, and one id for both `:round` spellings the way `:session` has one.
+            Ex::Damage(_) => "fight.damage",
+            Ex::Heal(_) => "fight.heal",
+            Ex::Condition(..) => "fight.condition",
+            Ex::Round(_) => "fight.round",
+            Ex::Inspect => "fight.inspect",
             Ex::Split => "window.split",
             Ex::VSplit => "window.vsplit",
             Ex::WindowClose => "window.close",
@@ -341,6 +368,11 @@ impl Ex {
             | Ex::GmScreen
             | Ex::Session(None)
             | Ex::Roll
+            // The tracker's argument-free forms: `]t`/`[t` are the keys, and the
+            // palette rows are the same two commands. `:round` with a number keeps its
+            // handling in the workspace, exactly like `:session 12`.
+            | Ex::Round(None)
+            | Ex::Inspect
             | Ex::Split
             | Ex::VSplit
             | Ex::WindowClose
@@ -554,6 +586,53 @@ pub(crate) fn parse(line: &str) -> Ex {
         // `!r` line it stands on, and `:reroll` — the name the brainstorm ruled —
         // is the same command, because the first roll and a reroll are one verb.
         "roll" | "reroll" if rest.is_empty() => Ex::Roll,
+        // The initiative tracker (roadmap P7.1). The marked row is the argument for
+        // every one of these; the number says how much. A number that is not a positive
+        // integer is a typo and runs nothing — the same posture `:session` takes.
+        "damage" | "dmg" => match rest {
+            "" => Ex::Damage(None),
+            rest => match rest.parse::<i64>() {
+                Ok(n) if n > 0 => Ex::Damage(Some(n)),
+                _ => Ex::Unknown(format!("damage {rest}")),
+            },
+        },
+        "heal" => match rest {
+            "" => Ex::Heal(None),
+            rest => match rest.parse::<i64>() {
+                Ok(n) if n > 0 => Ex::Heal(Some(n)),
+                _ => Ex::Unknown(format!("heal {rest}")),
+            },
+        },
+        // The condition's name is everything up to a trailing count, so a two-word
+        // condition is spellable: `:condition stunned 2` and `:condition stunned` are
+        // the set-and-count and the clear the ruling describes.
+        "condition" | "cond" => {
+            let mut words: Vec<&str> = rest.split_whitespace().collect();
+            let count = match words.len() {
+                0 | 1 => None,
+                _ => words.last().and_then(|last| last.parse::<i64>().ok()),
+            };
+            if count.is_some() {
+                words.pop();
+            }
+            let name = words.join(" ");
+            if name.is_empty() {
+                Ex::Condition(None, None)
+            } else if name.parse::<i64>().is_ok() {
+                // `:condition 2` names a number, not a condition: a typo.
+                Ex::Unknown(format!("condition {rest}"))
+            } else {
+                Ex::Condition(Some(name), count)
+            }
+        }
+        "round" => match rest {
+            "" => Ex::Round(None),
+            rest => match rest.parse::<i64>() {
+                Ok(n) if n > 0 => Ex::Round(Some(n)),
+                _ => Ex::Unknown(format!("round {rest}")),
+            },
+        },
+        "inspect" if rest.is_empty() => Ex::Inspect,
         // The tabs (roadmap P3.1). vim's spellings, abbreviated the way vim allows,
         // and `:tabmove` is the only one that takes a number.
         "tabnew" | "tabedit" => Ex::TabNew,

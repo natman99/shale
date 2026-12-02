@@ -409,6 +409,15 @@ actions!(
         // Inline dice (roadmap P7.2): roll the `!r` line under the cursor and write
         // the result back into it. `:roll` and `:reroll` are one command.
         Roll,
+        // The initiative tracker (roadmap P7.1). `]t`/`[t` in the note walk the turn
+        // marker, and the palette can mean the same two things. The verbs that change
+        // a number — `:damage`, `:heal`, `:condition`, `:round 3` — carry an argument
+        // the command line spells, so those are not actions; only the argument-free
+        // `:round` (advance) and `:inspect` are.
+        TurnNext,
+        TurnPrev,
+        InspectStatblock,
+        RoundNext,
         // The graph tab's keyboard (`graph` context, roadmap P3.4 Task 7). `enter` and
         // `f` are plain names; the camera and selection keys below carry their step,
         // because the direction is decided in the keymap and one action per direction

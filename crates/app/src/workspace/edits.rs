@@ -18,6 +18,7 @@ use crate::field::FieldOwner as _;
 use crate::prompt;
 
 use super::Workspace;
+use super::initiative::TrackerVerb;
 use super::known_names;
 use super::open::PickerTarget;
 use super::tabs::TabContent;
@@ -259,6 +260,15 @@ impl Workspace {
             // The one GM door with an argument: the session number arrives on the
             // command line; the bare form is dispatched as an action.
             ex::Ex::Session(Some(n)) => self.session_command(Some(n), cx),
+            // The initiative tracker's argument forms (roadmap P7.1). The number or the
+            // condition name *is* the command, and the command line is the only door
+            // that can carry one; the argument-free forms are dispatched as actions.
+            ex::Ex::Damage(n) => self.tracker_command(TrackerVerb::Damage(n), cx),
+            ex::Ex::Heal(n) => self.tracker_command(TrackerVerb::Heal(n), cx),
+            ex::Ex::Condition(name, count) => {
+                self.tracker_command(TrackerVerb::Condition(name, count), cx)
+            }
+            ex::Ex::Round(Some(n)) => self.tracker_command(TrackerVerb::Round(Some(n)), cx),
             ex::Ex::Unknown(word) => self.say(format!("unknown command: {word}"), cx),
             // Every one of these carries no argument, so `no_arg_command` above
             // already dispatched it as an action.
@@ -294,6 +304,8 @@ impl Workspace {
             | ex::Ex::GmScreen
             | ex::Ex::Session(None)
             | ex::Ex::Roll
+            | ex::Ex::Round(None)
+            | ex::Ex::Inspect
             | ex::Ex::Split
             | ex::Ex::VSplit
             | ex::Ex::WindowClose

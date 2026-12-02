@@ -1016,6 +1016,14 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::gm_screen))
             .on_action(cx.listener(Self::session_latest))
             .on_action(cx.listener(Self::roll_line))
+            // The initiative tracker (roadmap P7.1). Handled on the window rather than
+            // on the editor because the same four commands are reached from the note's
+            // `]t`/`[t` chord, the palette and the command line — and the verbs act on
+            // the marked row, which is a fact about the buffer, not about the focus.
+            .on_action(cx.listener(Self::turn_next))
+            .on_action(cx.listener(Self::turn_prev))
+            .on_action(cx.listener(Self::inspect_statblock))
+            .on_action(cx.listener(Self::round_next))
             // Agent edit review (roadmap P2.5a). Handled here rather than on the strip
             // itself because these commands are reachable from three doors at once: the
             // strip's own keys, `]a`/`[a` in the note, and the palette.

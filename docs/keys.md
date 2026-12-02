@@ -204,6 +204,18 @@ and `k` step past them, search cannot match them, and the ruler never counts the
 anywhere in the note, and the note's `y` names the hunk under its own caret
 rather than the marked one.
 
+**The initiative tracker, in an initiative table.** A table whose header names an
+`Init` (or `Initiative`) column is a fight; every other table is a plain table and gets
+none of this. `]t` and `[t` walk the turn down and up the rows, wrapping at the ends, and
+the turn is a `>` at the start of one row's first cell — text in the note, so `u` takes a
+whole move back and the file says whose turn it is. Moving off a row ticks that row's
+counted conditions down by one in the same keystroke. The marked row hangs an accent bar
+in the gutter and a row whose `HP` reads at or below zero is dimmed; neither changes a
+glyph of the note. The verbs are command words, because they carry numbers: `:damage 14`,
+`:heal 8`, `:condition restrained 2` (and `:condition restrained` to clear one),
+`:round` / `:round 3`, and `:inspect` for the marked combatant's statblock. See
+`docs/commands.md`.
+
 **Leader chords.**
 
 | keys | what |

@@ -145,6 +145,12 @@ pub(crate) struct HitLine {
     /// which matters now that the gutter's tenants share one list and one painter.
     #[allow(dead_code)]
     pub(crate) gutter_dot: bool,
+    /// The row carries a bar the *caller* asked for: today that is the initiative
+    /// tracker's accent bar down the marked row's edge (roadmap P7.1). Recorded from the
+    /// marks that were actually placed, so a test can tell a painted bar from one that
+    /// was only computed. The review overlay's bar comes from `diff` rather than the
+    /// caller's list, so this field does not blur the two.
+    pub(crate) turn_bar: bool,
     /// Whether this row drew a checker's squiggle. Recorded for the same reason as the
     /// two above: the marks a row was *handed* and the squiggles it *drew* are different
     /// claims once two buffers' marks can reach one screen.
@@ -1280,6 +1286,10 @@ impl Element for LineElement {
                         }
                     )
                 }),
+                turn_bar: self
+                    .gutter
+                    .iter()
+                    .any(|mark| matches!(mark, marks::GutterMark::Bar { .. })),
                 dim: self.dim,
                 fold_marker,
                 chip: prepaint

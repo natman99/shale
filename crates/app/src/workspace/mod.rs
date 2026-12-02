@@ -18,6 +18,7 @@ pub(crate) mod exit;
 mod gm;
 mod graph;
 pub(crate) mod index;
+mod initiative;
 mod jumps;
 mod keys;
 mod live;

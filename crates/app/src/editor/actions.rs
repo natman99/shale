@@ -192,6 +192,11 @@ impl MarkdownEditor {
             // `j`/`k` and the palette reach.
             Outcome::ReviewNext => window.dispatch_action(ReviewNext.boxed_clone(), cx),
             Outcome::ReviewPrev => window.dispatch_action(ReviewPrev.boxed_clone(), cx),
+            // `]t` / `[t`: the initiative tracker's turn (P7.1). The engine only knows a
+            // bracket chord finished; which table is a fight and which row is marked is
+            // the editor's answer, and these reach the same commands the palette does.
+            Outcome::TurnNext => window.dispatch_action(TurnNext.boxed_clone(), cx),
+            Outcome::TurnPrev => window.dispatch_action(TurnPrev.boxed_clone(), cx),
             // `y` / `x` / `za` on a line the review overlay is showing (P2.5b): the same
             // three commands the strip's keys and the palette reach. The engine only knew
             // the cursor was on a line under review; which proposal that is, and what

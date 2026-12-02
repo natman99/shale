@@ -1,0 +1,283 @@
+//! The initiative tracker's door into the buffer (roadmap P7.1).
+//!
+//! Every verb here is the same three steps, and the shape is not an accident: read the
+//! text as it stands, ask [`shale_core::initiative`] what edits answer the verb, splice
+//! those edits in **one undo group**. The tracker owns no state — the turn is a `>` in a
+//! cell, the round is a `round:` property — so there is nothing here to keep in sync,
+//! nothing to invalidate, and nothing a `u` can miss.
+//!
+//! The core answers byte ranges for the text it was handed, so the ranges are read and
+//! applied while that same borrow is live: a verb never holds a `Fight` across an edit.
+//! Each verb is one undo group and skips the vim `.` register (ruling 9) — replaying
+//! `:damage 14` would hit whatever row the caret has since moved to.
+
+use gpui::Context;
+use shale_core::initiative::{self, Direction, Edit, Fight};
+
+use super::{MarkdownEditor, View};
+
+/// What a verb did to the buffer, and what it is worth saying about it.
+pub(crate) struct Done {
+    /// The status line's words: who is up, what the number became.
+    pub(crate) said: String,
+}
+
+impl MarkdownEditor {
+    /// Whether the caret stands in an initiative table — the mode's whole test (ruling
+    /// 1), asked the way the paint asks it: once per frame, over the tables the frame
+    /// already parsed.
+    pub(crate) fn in_initiative_table(&self) -> bool {
+        let buffer = self.buffer.borrow();
+        Fight::at(&buffer.text(), buffer.cursor()).is_some()
+    }
+
+    /// `]t` / `[t`: walk the turn marker one row, ticking the conditions of the row the
+    /// turn left in the same undo group (ruling 7).
+    pub(crate) fn tracker_turn(
+        &mut self,
+        dir: Direction,
+        cx: &mut Context<Self>,
+    ) -> Result<Done, String> {
+        let (edits, said) = {
+            let buffer = self.buffer.borrow();
+            let text = buffer.text();
+            let fight = match Fight::at(text, buffer.cursor()) {
+                Some(fight) => fight,
+                None => return Err("the caret is not in an initiative table".to_string()),
+            };
+            let from = fight.turn_row(text);
+            let to = match fight.next_row(from, dir) {
+                Some(to) => to,
+                None => return Err("the table has no rows to walk".to_string()),
+            };
+            let answer = fight.move_turn(text, from, to);
+            let name = fight.name_at(text, to).unwrap_or_default();
+            let said = if name.is_empty() {
+                "the turn moved".to_string()
+            } else {
+                format!("{name} is up")
+            };
+            let said = match (from, answer.ticked) {
+                (Some(_), Some(_)) if !name.is_empty() => format!("{said}; conditions ticked"),
+                _ => said,
+            };
+            (answer.edits, said)
+        };
+        self.apply_tracker_edits(&edits, cx)?;
+        Ok(Done { said })
+    }
+
+    /// `:damage n` / `:heal n`: move the marked row's HP cell (ruling 6). Damage may go
+    /// below zero — in the 2014 rules that is a real number, not a clamp.
+    pub(crate) fn tracker_hp(
+        &mut self,
+        amount: Option<i64>,
+        damaging: bool,
+        cx: &mut Context<Self>,
+    ) -> Result<Done, String> {
+        let Some(amount) = amount else {
+            let word = if damaging { "damage" } else { "heal" };
+            return Err(format!("say how much \u{2014} :{word} 8"));
+        };
+        let (edits, said) = {
+            let buffer = self.buffer.borrow();
+            let text = buffer.text();
+            let fight = match Fight::at(text, buffer.cursor()) {
+                Some(fight) => fight,
+                None => return Err("the caret is not in an initiative table".to_string()),
+            };
+            let Some(column) = fight.columns.hp else {
+                return Err("the table has no HP column".to_string());
+            };
+            let Some(row) = fight.turn_row(text) else {
+                return Err("no one's turn — ]t to pick a turn".to_string());
+            };
+            let Some(cell) = fight.cell_of(row, Some(column)) else {
+                return Err("the marked row has no HP cell".to_string());
+            };
+            let mark = initiative::mark_len_in(text, cell).unwrap_or(0);
+            let body = &initiative::cell_text(text, cell)[mark..];
+            let hp = match initiative::read_hp(body) {
+                Some(hp) => hp,
+                None => return Err(format!("`{}` is not a hit-point number", body.trim())),
+            };
+            let moved = if damaging {
+                hp.current - amount
+            } else {
+                let healed = hp.current + amount;
+                match hp.max {
+                    Some(max) => healed.min(max),
+                    None => healed,
+                }
+            };
+            let name = fight.name_at(text, row).unwrap_or_default();
+            let said = format!(
+                "{}: {} \u{2192} {}",
+                if name.is_empty() { "hp" } else { &name },
+                hp.current,
+                moved
+            );
+            let written = initiative::write_hp(initiative::Hp {
+                current: moved,
+                max: hp.max,
+            });
+            (vec![(cell.start + mark, cell.end, written)], said)
+        };
+        self.apply_tracker_edits(&edits, cx)?;
+        Ok(Done { said })
+    }
+
+    /// `:condition name [n]`: set, count, or clear one entry on the marked row.
+    pub(crate) fn tracker_condition(
+        &mut self,
+        name: Option<&str>,
+        count: Option<i64>,
+        cx: &mut Context<Self>,
+    ) -> Result<Done, String> {
+        let Some(name) = name else {
+            return Err("say which condition \u{2014} :condition prone 2".to_string());
+        };
+        let (edits, said) = {
+            let buffer = self.buffer.borrow();
+            let text = buffer.text();
+            let fight = match Fight::at(text, buffer.cursor()) {
+                Some(fight) => fight,
+                None => return Err("the caret is not in an initiative table".to_string()),
+            };
+            let Some(column) = fight.columns.conditions else {
+                return Err("the table has no Conditions column".to_string());
+            };
+            let Some(row) = fight.turn_row(text) else {
+                return Err("no one's turn — ]t to pick a turn".to_string());
+            };
+            let Some(cell) = fight.cell_of(row, Some(column)) else {
+                return Err("the marked row has no Conditions cell".to_string());
+            };
+            let mark = initiative::mark_len_in(text, cell).unwrap_or(0);
+            let body = &initiative::cell_text(text, cell)[mark..];
+            let new = initiative::set_condition(body, name, count);
+            if new == body {
+                return Err(if count.is_none() {
+                    format!("`{name}` is not on that row")
+                } else {
+                    "already written that way".to_string()
+                });
+            }
+            let who = fight.name_at(text, row).unwrap_or_default();
+            let said = match count {
+                Some(n) => format!("{}: {name} {n}", if who.is_empty() { "row" } else { &who }),
+                None => format!(
+                    "{}: {name} cleared",
+                    if who.is_empty() { "row" } else { &who }
+                ),
+            };
+            (vec![(cell.start + mark, cell.end, new)], said)
+        };
+        self.apply_tracker_edits(&edits, cx)?;
+        Ok(Done { said })
+    }
+
+    /// `:round` / `:round n`: the note's round property (ruling 4). Bare advances; a
+    /// number says what the round is.
+    pub(crate) fn tracker_round(
+        &mut self,
+        to: Option<i64>,
+        cx: &mut Context<Self>,
+    ) -> Result<Done, String> {
+        let (edits, said) = {
+            let buffer = self.buffer.borrow();
+            let text = buffer.text();
+            if Fight::at(text, buffer.cursor()).is_none() {
+                return Err("the caret is not in an initiative table".to_string());
+            }
+            let next = match (initiative::round(text), to) {
+                (_, Some(n)) => n,
+                (initiative::Round::At(n), None) => n + 1,
+                (initiative::Round::Missing, None) => 1,
+                (initiative::Round::Unreadable(value), None) => {
+                    return Err(format!("`round: {value}` is not a number"));
+                }
+            };
+            (
+                vec![initiative::set_round(text, next)?],
+                format!("round {next}"),
+            )
+        };
+        self.apply_tracker_edits(&edits, cx)?;
+        Ok(Done { said })
+    }
+
+    /// `:inspect`: the marked row's statblock, as one embed line under the table
+    /// (ruling 8). Rewritten rather than stacked, so a second `:inspect` on another row
+    /// moves the line instead of adding one.
+    pub(crate) fn tracker_inspect(&mut self, cx: &mut Context<Self>) -> Result<Done, String> {
+        let (edits, said) = {
+            let buffer = self.buffer.borrow();
+            let text = buffer.text();
+            let fight = match Fight::at(text, buffer.cursor()) {
+                Some(fight) => fight,
+                None => return Err("the caret is not in an initiative table".to_string()),
+            };
+            let Some(row) = fight.turn_row(text) else {
+                return Err("no one's turn — ]t to pick a turn".to_string());
+            };
+            let line = fight.statblock_line(text, row)?;
+            (
+                vec![fight.statblock_edit(text, &line)],
+                format!("inspecting {line}"),
+            )
+        };
+        self.apply_tracker_edits(&edits, cx)?;
+        Ok(Done { said })
+    }
+
+    /// Splice one verb's answer into the buffer: one undo group, dirty, and refused
+    /// without a word if the buffer is read-only (EDGE-I12). The edits arrive highest
+    /// offset first, which is what lets them be applied in order.
+    fn apply_tracker_edits(
+        &mut self,
+        edits: &[Edit],
+        cx: &mut Context<Self>,
+    ) -> Result<(), String> {
+        if self.view == View::Preview {
+            return Err("preview has no caret \u{2014} :live to run the tracker".to_string());
+        }
+        if edits.is_empty() {
+            return Ok(());
+        }
+        let before = self.buffer.borrow().change_id();
+        // A verb acts on the marked row, not on the caret — and it must not *move* the
+        // caret either. `:round` writes into the frontmatter above the table, and a caret
+        // left where the bytes were is a caret outside the table: the next verb would
+        // refuse a fight the GM is still standing in. So the caret is carried across the
+        // edit by the amount the edits before it shifted the text.
+        let caret = self.buffer.borrow().cursor();
+        let shift: isize = edits
+            .iter()
+            .filter(|(_, end, _)| *end <= caret)
+            .map(|(start, end, new)| new.len() as isize - (end - start) as isize)
+            .sum();
+        {
+            let mut buffer = self.buffer.borrow_mut();
+            buffer.begin_undo_group();
+            for (start, end, new) in edits {
+                buffer.delete_range(&self.slot, *start, *end);
+                if !new.is_empty() {
+                    buffer.insert_at(&self.slot, *start, new);
+                }
+            }
+            buffer.end_undo_group();
+        }
+        if self.buffer.borrow().change_id() != before {
+            let len = self.buffer.borrow().text().len();
+            let moved = (caret as isize + shift).clamp(0, len as isize) as usize;
+            self.buffer.borrow_mut().set_cursor(moved);
+        }
+        if self.buffer.borrow().change_id() == before {
+            return Err("this buffer is read-only".to_string());
+        }
+        self.mark_dirty(cx);
+        cx.notify();
+        Ok(())
+    }
+}

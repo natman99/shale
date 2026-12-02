@@ -91,9 +91,16 @@ as you would type it.
 | `gm.screen` | Open the GM screen in a side pane | — | `:gm-screen` | — |
 | `gm.session` | Open a session note | — | `:session [n]` | `[n]` |
 | `dice.roll` | Roll the dice line at the caret | — | `:roll`, `:reroll` | — |
+| `fight.next` | Next turn | `]t` | — | — |
+| `fight.prev` | Previous turn | `[t` | — | — |
+| `fight.damage` | Damage the marked combatant | — | `:damage <n>`, `:dmg <n>` | `<n>` |
+| `fight.heal` | Heal the marked combatant | — | `:heal <n>` | `<n>` |
+| `fight.condition` | Set a condition on the marked combatant | — | `:condition <name> [n]`, `:cond <name> [n]` | `<name> [n]` |
+| `fight.round` | Advance the round | — | `:round [n]` | `[n]` |
+| `fight.inspect` | Inspect the marked combatant | — | `:inspect` | — |
 | `graph.projected` | Graph: 3D | `3 (graph)` | `:graph3d` | — |
 
-The palette does not list `tab.close-force`, `tab.write-close`, `app.quit-force`, `app.write-quit`, `theme.export`, `review.next`, `review.prev`, `review.accept`, `review.reject`, `review.open-note`, `review.collapse`, `tab.next`, `tab.prev`, `tab.only`, `window.only`, `tab.move`: `tab.close-force` and `tab.write-close` are the
+The palette does not list `tab.close-force`, `tab.write-close`, `app.quit-force`, `app.write-quit`, `theme.export`, `review.next`, `review.prev`, `review.accept`, `review.reject`, `review.open-note`, `review.collapse`, `tab.next`, `tab.prev`, `tab.only`, `window.only`, `tab.move`, `fight.damage`, `fight.heal`, `fight.condition`: `tab.close-force` and `tab.write-close` are the
 two halves of a promise (`:q!`, `:wq`) rather than rows to browse,
 `app.quit-force` and `app.write-quit` are the exit that throws unsaved edits
 away and the one that keeps them (not a row to offer next to *Quit Shale* in
