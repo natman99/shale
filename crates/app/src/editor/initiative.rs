@@ -231,6 +231,48 @@ impl MarkdownEditor {
         Ok(Done { said })
     }
 
+    /// `:sort`: generate the initiative order (ruling 11). The rows move and the `Pos`
+    /// column is written to match; the caret follows the combatant it was standing on,
+    /// because a caret left at its old byte offset is a caret on a different row.
+    pub(crate) fn tracker_sort(&mut self, cx: &mut Context<Self>) -> Result<Done, String> {
+        if self.view == View::Preview {
+            return Err("preview has no caret \u{2014} :live to run the tracker".to_string());
+        }
+        let (edits, said, landing) = {
+            let buffer = self.buffer.borrow();
+            let text = buffer.text();
+            let caret = buffer.cursor();
+            let fight = match Fight::at(text, caret) {
+                Some(fight) => fight,
+                None => return Err("the caret is not in an initiative table".to_string()),
+            };
+            let moved = fight.sort_rows(text)?;
+            if moved.moved() == 0 {
+                return Err("already in initiative order".to_string());
+            }
+            // The caret rides the row it was on. The sort rewrites lines in place, so
+            // the *line number* the row moved to is stable while its byte offset is
+            // not — which is why the caret is carried as a (line, column) pair and
+            // turned back into an offset against the text after the edits.
+            let landing = fight.table.row_at(caret).and_then(|row| {
+                let to = moved.row_for(row)?;
+                Some(fight.table.rows.get(to)?.row)
+            });
+            let landing = landing.map(|line| (line, buffer.row_col(caret).1));
+            (
+                moved.edits.clone(),
+                format!("sorted {} rows by initiative", moved.moved()),
+                landing,
+            )
+        };
+        self.apply_tracker_edits(&edits, cx)?;
+        if let Some((line, col)) = landing {
+            let at = self.buffer.borrow().offset_of(line, col);
+            self.buffer.borrow_mut().set_cursor(at);
+        }
+        Ok(Done { said })
+    }
+
     /// Splice one verb's answer into the buffer: one undo group, dirty, and refused
     /// without a word if the buffer is read-only (EDGE-I12). The edits arrive highest
     /// offset first, which is what lets them be applied in order.

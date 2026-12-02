@@ -22,9 +22,10 @@ the app's own.
    the whole test. A table without it is a plain table: no context, no paint, no verbs —
    the one-special-table rule answered by the header, not by a config key or a frontmatter
    declaration.
-2. **Turn order is row order.** The mode never sorts, never re-reads the `Init` column to
-   decide who is next. The GM ordered the rows; `]t` walks them top to bottom and wraps.
-   Sorting a table is the parent rule's "advances the table" case.
+2. **Turn order is row order.** The mode never sorts on its own, never re-reads the `Init`
+   column to decide who is next. The GM ordered the rows; `]t` walks them top to bottom and
+   wraps. Sorting a table unasked is the parent rule's "advances the table" case.
+   **Amended by ruling 11 (2026-12-01):** the GM may ask for the order once, with `:sort`.
 3. **The turn marker is a `>` at the start of the active row's first cell.** `| >3 | Thane
    | 18 | 34/40 | |`. It is text, so `:raw` shows it, an agent can read it, and `u` takes it
    back. One marker per table: moving the turn clears every marker in the table and writes
@@ -62,6 +63,19 @@ the app's own.
     already answers "what's the table, whose turn, what round". The agent acts through the
     pending-edit review path (P2.5), which is the only door an agent has for changing a
     window's buffer. M4 proves that with tests and says so in the docs; it builds no tool.
+
+11. **`:sort` generates the order on request (ruled 2026-12-01).** The GM's words: the
+    point of the system is to escape "the tedium of sorting a list over and over", and the
+    sort must reorder the rows, not just number them. So `:sort` puts the body rows in
+    `Init` order — highest first, ties left in the order the GM wrote them — and writes
+    each row's place into the `Pos` column. It is one verb the GM asks for, never a thing
+    that happens on its own: the manual-tables rule refuses a table whose order is kept up
+    to date by not having to update it, and this is the GM updating it with one keystroke
+    instead of five. One undo group, so `u` puts the GM's own order back. A row whose
+    `Init` cell is not an integer refuses the whole sort and names every row that needs a
+    number: parking `18 (adv)` at the bottom would reorder a fight on a guess. A table with
+    no `Pos` column still sorts; it keeps its own numbering, because inventing a column the
+    note never had is not the app's call.
 
 ## EDGE ledger
 
@@ -143,6 +157,25 @@ Two places where the build is not what ruling 10 literally said, both deliberate
   engine's bracket chords (like `]a`/`[a`) and the verbs are command words, so no key
   needs the context today. It is set because it is how the mode announces itself and what
   a future tracker key will hang from.
+
+**Ruling 11, same day (the user's ask).** `:sort` / the palette's **Sort the rows by
+initiative**: `initiative::sort_rows` answers one edit per body row — each a whole line,
+which is what lets a row move without any later range drifting — plus the `Pos` cell
+rewritten inside the moved text, turn mark kept in front of the number. The caret rides
+the row it was standing on, carried as a `(line, column)` pair rather than a byte offset:
+the sort rewrites lines in place, so the line *number* a row moved to is stable while its
+offset is not.
+
+**And a bug the user found, which was not in the ledger.** `dw` over a cell leaves it
+empty, and the column looked impossible to enter: `w`, `L`, `h`, `H` all landed the buffer
+caret in it, but the caret was painted in the cell to its *left*. The line element places
+the caret through `TablePaint::cell_for`, which matched on the cell's **content** range —
+and an empty cell has no content, so the match fell through to "nearest cell on the left".
+`CellPaint` now carries the cell's navigation range (`nav_start` / `nav_end`, the padding
+and closing pipe) and `cell_for` matches on that, which is what the core's own
+`Cell::contains` already does. The lesson is the same one the tracker's first core draft
+learned: **an empty cell is not a zero-width cell**, and anything that asks "which cell is
+this offset in" has to answer with the region, not the text.
 
 Also learned while building, and worth keeping: a verb that edits **above** the table (the
 round, in the frontmatter) moves the caret out of the table if the caret is left at its old

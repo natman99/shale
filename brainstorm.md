@@ -938,6 +938,10 @@ shape (`[kept, +mod | dropped]`) and the one-command ruling were made in the bui
   `:heal` on the active row, `:condition restrained 2` (counts tick down at
   turn end), `:round` advances. Commands mutate rows the way `:Gmove`
   mutates lines — plain text edits, undoable, provenance-logged.
+- **`:sort` ruled 2026-12-01** (the user's ask, `initiative-plan.md` ruling 11): the GM
+  can ask once for the order to be generated — rows reordered by Init, highest first, ties
+  left as written, and the `Pos` column written to match, in one undo step. Nothing sorts
+  itself; the manual-tables rule still holds, because the order arrives when the GM asks.
 - **Manual initiative**: any Init cell can be typed by hand (real dice,
   Roll20, a dice app). `!r 1d20+3` in the cell is optional sugar, not
   required — the tracker never demands the roll happened in-app.

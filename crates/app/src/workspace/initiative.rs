@@ -14,7 +14,7 @@
 use gpui::{Context, Window};
 use shale_core::initiative::Direction;
 
-use crate::acts::{InspectStatblock, RoundNext, TurnNext, TurnPrev};
+use crate::acts::{InspectStatblock, RoundNext, SortRows, TurnNext, TurnPrev};
 use crate::editor::MarkdownEditor;
 
 use super::Workspace;
@@ -62,6 +62,14 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.tracker("round", |editor, cx| editor.tracker_round(None, cx), cx);
+    }
+
+    /// `:sort` and the palette's **Sort the rows by initiative**: the body rows are put
+    /// in initiative order and the `Pos` column is written to match (ruling 11). The GM
+    /// asked for the order so the tedium of re-sorting the list by hand goes away;
+    /// nothing sorts itself, and one `u` puts the GM's own order back.
+    pub(super) fn sort_rows(&mut self, _: &SortRows, _window: &mut Window, cx: &mut Context<Self>) {
+        self.tracker("sort", |editor, cx| editor.tracker_sort(cx), cx);
     }
 
     /// The command-line forms, which are the only ones with an argument:

@@ -53,14 +53,20 @@ pub enum Direction {
 
 /// Which of the mode's columns the table names, by header text.
 ///
-/// `init` is the column that made the table an initiative table, and the mode never reads
-/// its values — the rows are in turn order because the GM put them there (ruling 2). The
-/// other three are optional: a table that does not name one simply has no verb for it, and
-/// the verb that needs it refuses by column name rather than guessing a column by position.
+/// `init` is the column that made the table an initiative table. The turn still walks the
+/// rows in the order the GM wrote them (ruling 2) — nothing advances itself — but `:sort`
+/// reads the numbers when the GM asks for the order to be generated (ruling 11). The other
+/// columns are optional: a table that does not name one simply has no verb for it, and the
+/// verb that needs it refuses by column name rather than guessing a column by position.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Columns {
-    /// The `Init` / `Initiative` column. Always present — it is the test.
+    /// The `Init` / `Initiative` column. Always present — it is the test, and `:sort`
+    /// reads it to put the rows in order and number the `Pos` column.
     pub init: usize,
+    /// The `Pos` column (also answering `Position`, `Order` and `#`), which `:sort`
+    /// writes. A table that does not name one still sorts; it just keeps its own
+    /// numbering, because inventing a column the note never had is not the app's call.
+    pub pos: Option<usize>,
     /// The `Combatant` column (also answering `Name` and `Who`), for `:inspect`.
     pub combatant: Option<usize>,
     /// The `HP` column, for `:damage` and `:heal`.
@@ -254,6 +260,110 @@ impl Fight {
         }
         (last, last, format!("\n{line}"))
     }
+
+    /// `:sort`: put the body rows in initiative order — highest first, as the order runs
+    /// — and write each row's place into the `Pos` column (ruling 11).
+    ///
+    /// The rows move as whole lines, so a row keeps its own spacing and its turn mark
+    /// travels inside it; the numbering is written into the moved text, not onto the row
+    /// that happens to sit at that position now. A tie keeps the order the GM wrote: the
+    /// GM broke the tie, the app did not. A row whose Initiative cell is not an integer
+    /// refuses the whole sort and names every row that needs a number, because a sort that
+    /// quietly parks `18 (adv)` at the bottom reorders a fight on a guess.
+    pub fn sort_rows(&self, text: &str) -> Result<SortMove, String> {
+        let rows: Vec<usize> = self.body_rows().collect();
+        if rows.len() < 2 {
+            return Err("there is only one row in the table to sort".to_string());
+        }
+        let mut ranked: Vec<(i64, usize)> = Vec::with_capacity(rows.len());
+        let mut unreadable: Vec<String> = Vec::new();
+        for &row in &rows {
+            let cell = self.cell_body(text, row, Some(self.columns.init)).trim();
+            match cell.parse::<i64>() {
+                Ok(value) => ranked.push((value, row)),
+                Err(_) => {
+                    let who = self.name_at(text, row).unwrap_or_else(|| {
+                        format!("the row on line {}", self.table.rows[row].row + 1)
+                    });
+                    unreadable.push(format!("{who} holds {cell:?}"));
+                }
+            }
+        }
+        if !unreadable.is_empty() {
+            return Err(format!(
+                "every row needs a number in the Initiative column: {}",
+                unreadable.join("; ")
+            ));
+        }
+        // Highest first, and Rust's sort is stable, which is what keeps a tie in the
+        // order the GM wrote.
+        ranked.sort_by_key(|(value, _)| std::cmp::Reverse(*value));
+        let mut edits: Vec<Edit> = Vec::with_capacity(rows.len());
+        let mut placed = Vec::with_capacity(rows.len());
+        for (rank, (_, source)) in ranked.iter().enumerate() {
+            let target = rows[rank];
+            placed.push((*source, target));
+            let line = self.renumbered_line(text, *source, rank + 1);
+            let row = &self.table.rows[target];
+            // A row already holding its own number in its own place needs no edit; the
+            // placement is still reported, because the caller maps its caret with it.
+            if text[row.start..row.end] != line {
+                edits.push((row.start, row.end, line));
+            }
+        }
+        edits.sort_by_key(|(start, _, _)| std::cmp::Reverse(*start));
+        Ok(SortMove { edits, placed })
+    }
+
+    /// The source row's line as it should read at rank `rank`: its own text with the
+    /// `Pos` cell's content replaced, and the turn mark kept in front of the number when
+    /// the row carries one — the mark lives in the row's first cell, which is often the
+    /// `Pos` cell itself.
+    fn renumbered_line(&self, text: &str, source: usize, rank: usize) -> String {
+        let row = &self.table.rows[source];
+        let mut line = text[row.start..row.end].to_string();
+        let Some(cell) = self.columns.pos.and_then(|pos| row.cells.get(pos)) else {
+            return line;
+        };
+        let (Some(start), Some(end)) = (
+            cell.start.checked_sub(row.start),
+            cell.end.checked_sub(row.start),
+        ) else {
+            return line;
+        };
+        let mark = mark_len_in(text, cell).unwrap_or(0);
+        let mark = &text[cell.start..cell.start + mark];
+        line.replace_range(start..end, &format!("{mark}{rank}"));
+        line
+    }
+}
+
+/// What `:sort` did: the rows it rewrote, and where each row's text ended up.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SortMove {
+    /// The replacements, highest offset first, ready to splice in order. Each one is a
+    /// whole line, which is what lets a row move without disturbing its neighbours'
+    /// ranges once the edits are applied back to front.
+    pub edits: Vec<Edit>,
+    /// Where every body row's text ended up, as `(from, to)` row indices — the caller
+    /// uses it to follow the caret to the combatant it was standing on.
+    pub placed: Vec<(usize, usize)>,
+}
+
+impl SortMove {
+    /// The row that now holds the text that used to be at `from`.
+    pub fn row_for(&self, from: usize) -> Option<usize> {
+        self.placed
+            .iter()
+            .find(|(row, _)| *row == from)
+            .map(|(_, to)| *to)
+    }
+
+    /// How many rows changed place. Zero is an already-ordered table, which the caller
+    /// says out loud instead of reporting a sort that did nothing.
+    pub fn moved(&self) -> usize {
+        self.placed.iter().filter(|(from, to)| from != to).count()
+    }
 }
 
 /// What moving the turn did, in the shape the caller reports.
@@ -339,6 +449,7 @@ fn columns_of(table: &Table, text: &str) -> Columns {
     };
     Columns {
         init: named(&["init", "initiative"]).unwrap_or(0),
+        pos: named(&["pos", "position", "order", "#"]),
         combatant: named(&["combatant", "name", "who"]),
         hp: named(&["hp", "hit points"]),
         conditions: named(&["conditions", "condition"]),
@@ -885,6 +996,120 @@ mod tests {
         let again = Fight::at(&marked, marked.find("34/40").unwrap()).unwrap();
         assert_eq!(again.cell_body(&marked, row, again.columns.hp), "34/40");
         assert_eq!(again.cell(&marked, row, again.columns.hp), ">34/40");
+    }
+
+    /// The same fight with the rows written in the order the minions arrived, not in
+    /// initiative order — the shape that makes `:sort` worth having.
+    const UNSORTED: &str = "---\nsession: 12\n---\n## The Fight\n\n\
+        | Pos | Combatant | Init | HP | Conditions |\n\
+        | --- | --- | --- | --- | --- |\n\
+        | 1 | [[ara]] | 9 | 22/28 | |\n\
+        | 2 | [[thane]] | 18 | 34/40 | |\n\
+        | 3 | [[morgoth]] | 12 | 110/110 | |\n";
+
+    /// `:sort` for a fixture, applied the way the app applies it.
+    fn sort(text: &str) -> String {
+        let fight = Fight::at(text, text.find("[[ara]]").unwrap()).expect("a fight");
+        apply(text, &fight.sort_rows(text).expect("a sort").edits)
+    }
+
+    #[test]
+    fn sorting_orders_the_rows_by_initiative_and_numbers_them() {
+        let sorted = sort(UNSORTED);
+        assert_eq!(
+            sorted,
+            "---\nsession: 12\n---\n## The Fight\n\n\
+                | Pos | Combatant | Init | HP | Conditions |\n\
+                | --- | --- | --- | --- | --- |\n\
+                | 1 | [[thane]] | 18 | 34/40 | |\n\
+                | 2 | [[morgoth]] | 12 | 110/110 | |\n\
+                | 3 | [[ara]] | 9 | 22/28 | |\n"
+                .lines()
+                .collect::<Vec<_>>()
+                .join("\n")
+                + "\n",
+            "highest first, and the Pos column says the place"
+        );
+    }
+
+    #[test]
+    fn a_tie_keeps_the_order_the_gm_wrote() {
+        // The GM broke the tie by writing the rows in an order; the sort does not
+        // break it again.
+        let text = "| Pos | Combatant | Init |\n| --- | --- | --- |\n\
+            | 1 | [[ara]] | 14 |\n| 2 | [[thane]] | 14 |\n";
+        let sorted = sort(text);
+        assert!(
+            sorted.find("[[ara]]") < sorted.find("[[thane]]"),
+            "{sorted}"
+        );
+        assert!(sorted.contains("| 1 | [[ara]]"), "{sorted}");
+        assert!(sorted.contains("| 2 | [[thane]]"), "{sorted}");
+    }
+
+    #[test]
+    fn a_row_without_a_number_refuses_the_whole_sort_and_names_it() {
+        // A sort that parked `18 (adv)` at the bottom would reorder a fight on a guess.
+        let text = "| Pos | Combatant | Init |\n| --- | --- | --- |\n\
+            | 1 | [[ara]] | 9 |\n| 2 | [[thane]] | 18 (adv) |\n";
+        let fight = Fight::at(text, text.find("[[ara]]").unwrap()).unwrap();
+        let err = fight.sort_rows(text).expect_err("a guess is not a sort");
+        assert!(err.contains("thane"), "{err}");
+        assert!(err.contains("\"18 (adv)\""), "{err}");
+        assert!(err.contains("Initiative"), "{err}");
+    }
+
+    #[test]
+    fn the_turn_mark_travels_with_its_row_and_keeps_its_number_in_front() {
+        let marked = step_at(UNSORTED, "[[ara]]", Direction::Next);
+        let sorted = sort(&marked);
+        // ara was first in the file and is last in initiative order; its mark went
+        // with it, and the number the sort wrote sits behind the mark, not over it.
+        assert!(
+            sorted.contains("| >3 | [[ara]] | 9 | 22/28 | |"),
+            "{sorted}"
+        );
+        let again = Fight::at(&sorted, sorted.find("[[ara]]").unwrap()).unwrap();
+        assert_eq!(
+            again.turn_row(&sorted),
+            again.body_rows().last(),
+            "the turn is still ara's, wherever the row ended up"
+        );
+    }
+
+    #[test]
+    fn a_table_with_no_pos_column_sorts_without_numbering() {
+        let text = "| Combatant | Init |\n| --- | --- |\n| [[ara]] | 9 |\n| [[thane]] | 18 |\n";
+        let fight = Fight::at(text, text.find("[[ara]]").unwrap()).unwrap();
+        let move_ = fight.sort_rows(text).expect("a sort");
+        let sorted = apply(text, &move_.edits);
+        assert_eq!(
+            sorted,
+            "| Combatant | Init |\n| --- | --- |\n| [[thane]] | 18 |\n| [[ara]] | 9 |\n"
+        );
+    }
+
+    #[test]
+    fn an_already_ordered_table_moves_nothing() {
+        let fight = fight(NOTE);
+        let move_ = fight.sort_rows(NOTE).expect("a sort");
+        assert_eq!(
+            move_.moved(),
+            0,
+            "the fixture is already in initiative order"
+        );
+        assert!(move_.edits.is_empty(), "and it answered with no edits");
+    }
+
+    #[test]
+    fn the_sort_reports_where_each_row_went_for_the_caret_to_follow() {
+        let fight = Fight::at(UNSORTED, UNSORTED.find("[[ara]]").unwrap()).unwrap();
+        let move_ = fight.sort_rows(UNSORTED).expect("a sort");
+        let rows = body(&fight);
+        // ara's row (first body row) lands on the third, and the count says so.
+        assert_eq!(move_.row_for(rows[0]), Some(rows[2]));
+        assert_eq!(move_.row_for(rows[1]), Some(rows[0]));
+        assert_eq!(move_.moved(), 3);
     }
 
     #[test]

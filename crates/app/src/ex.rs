@@ -213,6 +213,10 @@ pub(crate) enum Ex {
     /// `inspect`: one `![[<combatant>#statblock]]` line under the table, rewritten
     /// rather than stacked.
     Inspect,
+    /// `sort`: generate the initiative order — put the body rows in Initiative order and
+    /// write each row's place into the Pos column (ruling 11). One `u` puts the GM's own
+    /// order back.
+    Sort,
     /// The panes (roadmap P3.2). vim's window commands, spelled the way vim does:
     /// `split`/`sp` stacks a second pane under this one, `vsplit`/`vs` puts one
     /// beside it, `close`/`clo` closes this pane (its notes written first), and
@@ -318,6 +322,7 @@ impl Ex {
             Ex::Condition(..) => "fight.condition",
             Ex::Round(_) => "fight.round",
             Ex::Inspect => "fight.inspect",
+            Ex::Sort => "fight.sort",
             Ex::Split => "window.split",
             Ex::VSplit => "window.vsplit",
             Ex::WindowClose => "window.close",
@@ -373,6 +378,7 @@ impl Ex {
             // handling in the workspace, exactly like `:session 12`.
             | Ex::Round(None)
             | Ex::Inspect
+            | Ex::Sort
             | Ex::Split
             | Ex::VSplit
             | Ex::WindowClose
@@ -633,6 +639,7 @@ pub(crate) fn parse(line: &str) -> Ex {
             },
         },
         "inspect" if rest.is_empty() => Ex::Inspect,
+        "sort" | "sorti" if rest.is_empty() => Ex::Sort,
         // The tabs (roadmap P3.1). vim's spellings, abbreviated the way vim allows,
         // and `:tabmove` is the only one that takes a number.
         "tabnew" | "tabedit" => Ex::TabNew,

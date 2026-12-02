@@ -418,6 +418,9 @@ actions!(
         TurnPrev,
         InspectStatblock,
         RoundNext,
+        // `:sort`: generate the initiative order - reorder the rows by the Init column
+        // and write each row's place into the Pos column. No argument, so an action.
+        SortRows,
         // The graph tab's keyboard (`graph` context, roadmap P3.4 Task 7). `enter` and
         // `f` are plain names; the camera and selection keys below carry their step,
         // because the direction is decided in the keymap and one action per direction

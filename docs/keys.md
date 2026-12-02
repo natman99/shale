@@ -213,7 +213,9 @@ counted conditions down by one in the same keystroke. The marked row hangs an ac
 in the gutter and a row whose `HP` reads at or below zero is dimmed; neither changes a
 glyph of the note. The verbs are command words, because they carry numbers: `:damage 14`,
 `:heal 8`, `:condition restrained 2` (and `:condition restrained` to clear one),
-`:round` / `:round 3`, and `:inspect` for the marked combatant's statblock. See
+`:round` / `:round 3`, `:inspect` for the marked combatant's statblock, and `:sort` to
+generate the order: the rows are put in Initiative order (highest first, ties left in the
+order you wrote them) and the `Pos` column is written to match, in one undo step. See
 `docs/commands.md`.
 
 **Leader chords.**

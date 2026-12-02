@@ -1092,6 +1092,15 @@ const ALL: &[Command] = &[
         action: Some(|| Box::new(InspectStatblock)),
     },
     Command {
+        id: "fight.sort",
+        label: "Sort the rows by initiative",
+        keys: "",
+        ex: &["sort", "sorti"],
+        args: "",
+        in_palette: true,
+        action: Some(|| Box::new(SortRows)),
+    },
+    Command {
         id: "graph.projected",
         label: "Graph: 3D",
         keys: "3 (graph)",

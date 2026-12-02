@@ -1024,6 +1024,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::turn_prev))
             .on_action(cx.listener(Self::inspect_statblock))
             .on_action(cx.listener(Self::round_next))
+            .on_action(cx.listener(Self::sort_rows))
             // Agent edit review (roadmap P2.5a). Handled here rather than on the strip
             // itself because these commands are reachable from three doors at once: the
             // strip's own keys, `]a`/`[a` in the note, and the palette.

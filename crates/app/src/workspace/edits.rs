@@ -306,6 +306,7 @@ impl Workspace {
             | ex::Ex::Roll
             | ex::Ex::Round(None)
             | ex::Ex::Inspect
+            | ex::Ex::Sort
             | ex::Ex::Split
             | ex::Ex::VSplit
             | ex::Ex::WindowClose

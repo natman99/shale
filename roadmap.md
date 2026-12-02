@@ -2457,7 +2457,12 @@ token-pushing, no range/LOS math.
   GM put them there) and wrap; moving off a row ticks that row's counted conditions in the
   same undo group. The verbs are command words because they carry numbers: `:damage n`
   (past zero is a real number in the 2014 rules), `:heal n` (capped at the cell's maximum),
-  `:condition name [n]` (a bare name clears), `:round [n]`, and `:inspect`. The round is
+  `:condition name [n]` (a bare name clears), `:round [n]`, `:inspect`, and — ruled the
+  same day by the user, who pointed out that escaping "the tedium of sorting a list over
+  and over" was part of the point — **`:sort`**, which reorders the body rows by Initiative
+  (highest first, ties left as written) and writes the `Pos` column to match, in one undo
+  group; a row whose Initiative cell is not an integer refuses the whole sort and names it.
+  Nothing sorts itself. The round is
   the note's `round:` property — a `props` row a `.shq` can answer "rounds per fight"
   from — written by a new narrow `frontmatter::set_number` that touches only the value
   span. `:inspect` writes one `![[<combatant>#statblock]]` line under the table and
@@ -2468,7 +2473,12 @@ token-pushing, no range/LOS math.
   need (recorded in `initiative-plan.md`). Every verb is one undo group that skips the vim
   `.` register, refuses a read-only buffer without reporting a number that never reached a
   file, and leaves the caret where it was. MCP needs nothing new: the state is plain text,
-  so `read_note` already answers whose turn it is.
+  so `read_note` already answers whose turn it is. **One bug found in use and fixed**:
+  `dw` over a cell emptied it, and the column then looked unenterable — every motion landed
+  the buffer caret inside it while the caret was painted in the cell to its left, because
+  the grid places the caret by matching the offset against a cell's *content* range and an
+  empty cell has none. `CellPaint` now carries the cell's navigation range, the same region
+  `Cell::contains` answers with.
 - **P7.2 Inline dice — closed 2026-11-27** (brainstorm ✅) — `!dice 2d20+4` in a note; the
   roll is written back into the line (user ruling: dice results may mutate the source file;
   rolls-only-in-DB was offered and declined). **As built:** the line's first word is `!r`

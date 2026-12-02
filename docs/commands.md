@@ -98,6 +98,7 @@ as you would type it.
 | `fight.condition` | Set a condition on the marked combatant | — | `:condition <name> [n]`, `:cond <name> [n]` | `<name> [n]` |
 | `fight.round` | Advance the round | — | `:round [n]` | `[n]` |
 | `fight.inspect` | Inspect the marked combatant | — | `:inspect` | — |
+| `fight.sort` | Sort the rows by initiative | — | `:sort`, `:sorti` | — |
 | `graph.projected` | Graph: 3D | `3 (graph)` | `:graph3d` | — |
 
 The palette does not list `tab.close-force`, `tab.write-close`, `app.quit-force`, `app.write-quit`, `theme.export`, `review.next`, `review.prev`, `review.accept`, `review.reject`, `review.open-note`, `review.collapse`, `tab.next`, `tab.prev`, `tab.only`, `window.only`, `tab.move`, `fight.damage`, `fight.heal`, `fight.condition`: `tab.close-force` and `tab.write-close` are the

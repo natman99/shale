@@ -20,6 +20,15 @@ const FIGHT: &str = "---\nsession: 12\n---\n## The Fight\n\n\
     | 2 | [[morgoth]] | 12 | 110/110 | frightened 2 |\n\
     | 3 | [[ara]] | 9 | 22/28 | poisoned |\n";
 
+/// The same fight with the rows in the order the minions arrived, which is the shape
+/// `:sort` exists for (ruling 11).
+const UNSORTED: &str = "---\nsession: 12\n---\n## The Fight\n\n\
+    | Pos | Combatant | Init | HP | Conditions |\n\
+    | --- | --- | --- | --- | --- |\n\
+    | 1 | [[ara]] | 9 | 22/28 | |\n\
+    | 2 | [[thane]] | 18 | 34/40 | |\n\
+    | 3 | [[morgoth]] | 12 | 110/110 | |\n";
+
 /// A table the mode must ignore: no `Init` column, so no context, no bar, no verbs.
 const PLAIN: &str = "| Name | HP |\n| --- | --- |\n| thane | 34/40 |\n";
 
@@ -65,10 +74,86 @@ fn command_line(line: &str, cx: &mut VisualTestContext) {
     repaint(cx);
 }
 
+/// The caret's buffer row, 0-based.
+fn cursor_row(window: &WindowHandle<Workspace>, cx: &mut VisualTestContext) -> usize {
+    window
+        .update(cx, |ws, _window, cx| ws.cursor_position(cx))
+        .unwrap()
+        .0
+}
+
 fn bars(window: &WindowHandle<Workspace>, cx: &mut VisualTestContext) -> usize {
     window
         .update(cx, |ws, _window, cx| ws.painted_turn_bars(cx))
         .unwrap()
+}
+
+/// `:sort` reorders the rows and writes the `Pos` column, and the whole thing is one
+/// undo step: the GM asked for the order, and one `u` gives their own order back.
+#[gpui::test]
+fn sorting_the_rows_renumbers_them_and_one_u_undoes_it(cx: &mut TestAppContext) {
+    let (_dir, window) = vault_one(cx, UNSORTED);
+    let mut cx = VisualTestContext::from_window(window.into(), cx);
+    open(&window, &mut cx);
+    caret_in_table(&mut cx);
+    command_line("sort", &mut cx);
+    assert_eq!(
+        buffer_text(&window, &mut cx),
+        "---\nsession: 12\n---\n## The Fight\n\n\
+            | Pos | Combatant | Init | HP | Conditions |\n\
+            | --- | --- | --- | --- | --- |\n\
+            | 1 | [[thane]] | 18 | 34/40 | |\n\
+            | 2 | [[morgoth]] | 12 | 110/110 | |\n\
+            | 3 | [[ara]] | 9 | 22/28 | |\n",
+        "highest first, and the Pos column says the place"
+    );
+    assert!(
+        say(&window, &mut cx).contains("sorted 3 rows"),
+        "{}",
+        say(&window, &mut cx)
+    );
+    cx.simulate_keystrokes("u");
+    assert_eq!(buffer_text(&window, &mut cx), UNSORTED, "one u");
+}
+
+/// The caret rides the row it was standing on, so the sort does not leave the GM looking
+/// at a different combatant than the one they were on.
+#[gpui::test]
+fn sorting_takes_the_caret_with_the_row_it_was_on(cx: &mut TestAppContext) {
+    let (_dir, window) = vault_one(cx, UNSORTED);
+    let mut cx = VisualTestContext::from_window(window.into(), cx);
+    open(&window, &mut cx);
+    // ara's row: the first body row, buffer line 7 (0-based).
+    cx.simulate_keystrokes("g g");
+    cx.simulate_keystrokes("j j j j j j j");
+    assert_eq!(cursor_row(&window, &mut cx), 7);
+    command_line("sort", &mut cx);
+    assert_eq!(
+        cursor_row(&window, &mut cx),
+        9,
+        "ara moved to the third body row, and the caret moved with her"
+    );
+}
+
+/// A table already in initiative order says so rather than reporting a sort that
+/// changed nothing, and a plain table is refused the way its other verbs are.
+#[gpui::test]
+fn an_ordered_table_and_a_plain_one_both_refuse_the_sort(cx: &mut TestAppContext) {
+    let (_dir, window) = vault_one(cx, FIGHT);
+    let mut cx = VisualTestContext::from_window(window.into(), cx);
+    open(&window, &mut cx);
+    caret_in_table(&mut cx);
+    command_line("sort", &mut cx);
+    assert!(
+        say(&window, &mut cx).contains("already in initiative order"),
+        "{}",
+        say(&window, &mut cx)
+    );
+    assert_eq!(
+        buffer_text(&window, &mut cx),
+        FIGHT,
+        "and nothing was written"
+    );
 }
 
 /// `]t` walks the marker, and the note is the record: the marker is text, so a move is
