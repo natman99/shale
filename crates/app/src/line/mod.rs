@@ -149,7 +149,9 @@ pub(crate) struct HitLine {
     /// tracker's accent bar down the marked row's edge (roadmap P7.1). Recorded from the
     /// marks that were actually placed, so a test can tell a painted bar from one that
     /// was only computed. The review overlay's bar comes from `diff` rather than the
-    /// caller's list, so this field does not blur the two.
+    /// caller's list, so this field does not blur the two. Read only by the test hook,
+    /// hence the `cfg`.
+    #[cfg(test)]
     pub(crate) turn_bar: bool,
     /// Whether this row drew a checker's squiggle. Recorded for the same reason as the
     /// two above: the marks a row was *handed* and the squiggles it *drew* are different
@@ -1286,6 +1288,7 @@ impl Element for LineElement {
                         }
                     )
                 }),
+                #[cfg(test)]
                 turn_bar: self
                     .gutter
                     .iter()

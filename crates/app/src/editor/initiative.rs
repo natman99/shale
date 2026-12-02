@@ -28,7 +28,7 @@ impl MarkdownEditor {
     /// already parsed.
     pub(crate) fn in_initiative_table(&self) -> bool {
         let buffer = self.buffer.borrow();
-        Fight::at(&buffer.text(), buffer.cursor()).is_some()
+        Fight::at(buffer.text(), buffer.cursor()).is_some()
     }
 
     /// `]t` / `[t`: walk the turn marker one row, ticking the conditions of the row the

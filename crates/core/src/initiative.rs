@@ -156,26 +156,26 @@ impl Fight {
                 edits.push((cell.start, cell.start + len, String::new()));
             }
         }
-        if let Some(cell) = first_cell(&self.table, to) {
-            if mark_len_in(text, cell).is_none() {
-                edits.push((cell.start, cell.start, TURN_MARK.to_string()));
-            }
+        if let Some(cell) = first_cell(&self.table, to)
+            && mark_len_in(text, cell).is_none()
+        {
+            edits.push((cell.start, cell.start, TURN_MARK.to_string()));
         }
         // The tick belongs to the row the turn *left*, and only when a turn was actually
         // somewhere before: putting the first marker down changes no one's conditions.
         let mut ticked = None;
-        if let Some(from) = from.filter(|from| *from != to) {
-            if let Some(cell) = self.cell_of(from, self.columns.conditions) {
-                // A table whose Conditions column *is* its first column holds the turn mark
-                // inside the same cell: the tick reads and writes the cell *after* the mark,
-                // so the two edits never overlap and the mark is never doubled.
-                let mark = mark_len_in(text, cell).unwrap_or(0);
-                let old = &cell_text(text, cell)[mark..];
-                let (new, changed) = tick_conditions(old);
-                if changed > 0 && new != old {
-                    edits.push((cell.start + mark, cell.end, new));
-                    ticked = Some(from);
-                }
+        if let Some(from) = from.filter(|from| *from != to)
+            && let Some(cell) = self.cell_of(from, self.columns.conditions)
+        {
+            // A table whose Conditions column *is* its first column holds the turn mark
+            // inside the same cell: the tick reads and writes the cell *after* the mark,
+            // so the two edits never overlap and the mark is never doubled.
+            let mark = mark_len_in(text, cell).unwrap_or(0);
+            let old = &cell_text(text, cell)[mark..];
+            let (new, changed) = tick_conditions(old);
+            if changed > 0 && new != old {
+                edits.push((cell.start + mark, cell.end, new));
+                ticked = Some(from);
             }
         }
         edits.sort_by_key(|(start, _, _)| std::cmp::Reverse(*start));
@@ -346,7 +346,7 @@ fn columns_of(table: &Table, text: &str) -> Columns {
 }
 
 /// The first cell of a row, which is where the turn marker lives (ruling 3).
-fn first_cell<'a>(table: &'a Table, row: usize) -> Option<&'a crate::table::Cell> {
+fn first_cell(table: &Table, row: usize) -> Option<&crate::table::Cell> {
     table.rows.get(row)?.cells.first()
 }
 
