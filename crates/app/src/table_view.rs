@@ -25,8 +25,17 @@ pub(crate) const GUTTER: usize = 1;
 pub(crate) struct CellPaint {
     /// First byte of the cell's content in the buffer.
     pub(crate) start: usize,
-    /// End of the content, exclusive.
+    /// End of the content, exclusive. Equal to `start` when the cell is empty,
+    /// which is why the caret is placed by `nav_start` / `nav_end` instead.
     pub(crate) end: usize,
+    /// Lowest buffer offset the caret may sit on and still count as this cell:
+    /// just after the pipe that opens it. The content range cannot answer this —
+    /// an emptied cell has no content, and matching on content alone paints its
+    /// caret in the cell to its left.
+    pub(crate) nav_start: usize,
+    /// Highest such offset: the pipe that closes the cell. Together with
+    /// `nav_start` this partitions the row, so every offset in it resolves.
+    pub(crate) nav_end: usize,
     /// Where the content starts, in character cells from the grid's left edge.
     pub(crate) x: usize,
     /// The column's content width, in character cells.
@@ -57,17 +66,22 @@ pub(crate) struct TablePaint {
 }
 
 impl TablePaint {
-    /// The cell containing a buffer offset, or the nearest one to its left. Used
-    /// to place the cursor and to turn a click into a buffer offset.
+    /// The cell whose **region** — padding and closing pipe included — holds a
+    /// buffer offset, or the nearest one to its left. Used to place the cursor
+    /// and to turn a click into a buffer offset. The region, not the content:
+    /// an emptied cell has no content at all, and a caret placed in it by `w`,
+    /// `L` or a vertical step sits on its padding. Matching on content alone
+    /// answers the cell to its left, which paints the caret out of the cell the
+    /// motions put it in and reads as "that column cannot be entered".
     pub(crate) fn cell_for(&self, offset: usize) -> Option<&CellPaint> {
         self.cells
             .iter()
-            .find(|c| c.start <= offset && offset <= c.end)
+            .find(|c| c.nav_start <= offset && offset <= c.nav_end)
             .or_else(|| {
                 self.cells
                     .iter()
                     .rev()
-                    .find(|c| c.end < offset)
+                    .find(|c| c.nav_end < offset)
                     .or_else(|| self.cells.first())
             })
     }
@@ -143,6 +157,8 @@ pub(crate) fn plans_by_row(
                 .map(|(column, cell)| CellPaint {
                     start: cell.start,
                     end: cell.end,
+                    nav_start: cell.nav_start(),
+                    nav_end: cell.nav_end(),
                     x: *offsets.get(column).unwrap_or(&0),
                     width: *widths.get(column).unwrap_or(&0),
                     column,
@@ -286,5 +302,30 @@ mod tests {
         assert_eq!(row.cell_for(line_start).unwrap().column, 0);
         // The trailing pipe sits right of the last cell's content.
         assert_eq!(row.cell_for(line_start + 6).unwrap().column, 1);
+    }
+
+    #[test]
+    fn an_emptied_cell_keeps_its_own_caret() {
+        // `dw` over a header cell leaves `|  |`: no content, and the caret the
+        // motions land on is the cell's padding. Resolving that to the cell on
+        // its left is what made the column look unenterable — the caret painted
+        // on the neighbour while the buffer said otherwise.
+        let text = "| Pos |  | Init |\n| --- | --- | --- |\n| 1 | thane | 18 |\n";
+        let plans = plans_by_row(text, &tables(text), 3, &[]);
+        let row = plans[0].as_ref().unwrap();
+        assert_eq!(row.cells[1].start, row.cells[1].end, "no content");
+        for offset in [
+            text.find("Pos").unwrap() + 6,
+            text.find("Init").unwrap() - 2,
+        ] {
+            assert_eq!(
+                row.cell_for(offset).unwrap().column,
+                1,
+                "offset {offset} is the empty cell's padding"
+            );
+        }
+        // The neighbours still resolve to themselves.
+        assert_eq!(row.cell_for(text.find("Pos").unwrap()).unwrap().column, 0);
+        assert_eq!(row.cell_for(text.find("Init").unwrap()).unwrap().column, 2);
     }
 }
