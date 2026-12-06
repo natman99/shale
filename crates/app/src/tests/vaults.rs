@@ -107,6 +107,32 @@ fn the_same_vault_focuses_its_window_instead_of_opening_a_second(cx: &mut TestAp
     assert_eq!(cx.update(|cx| vaults::open_vaults(cx)).len(), 1);
 }
 
+/// A normal (no-argument) start claims the vault under the recent list's
+/// displayable spelling and seeds that claim into the registry; every later
+/// lookup goes by the canonical spelling — on Windows, the same folder with
+/// the verbatim `\\?\` prefix grown back. A seed that misses its own claim
+/// makes the next `claim_vault` collide with this process's own handle, and
+/// the vault is refused with a message naming the very pid that holds it:
+/// that was the bug where a normal Windows start always fell to the vault
+/// picker, and every row on the picker refused the same way.
+#[cfg(windows)]
+#[gpui::test]
+fn a_startup_claim_survives_the_canonical_spelling(cx: &mut TestAppContext) {
+    let store = tempfile::tempdir().unwrap();
+    setup(cx, &store.path().join("recent.json"));
+    let (_k, dir) = vault_dir("seeded");
+    // The spelling the recent list stores, and the spelling `main` claims with.
+    let spelled = shale_core::recent::displayable(&dir.canonicalize().unwrap());
+    let claim = vaults::claim_vault(&spelled)
+        .unwrap()
+        .expect("the vault is unclaimed");
+    cx.update(|cx| {
+        vaults::seed_claim(spelled.clone(), Some(claim), cx);
+        vaults::open_vault_window(&spelled, OpenOptions::default(), cx)
+    })
+    .expect("the run's own claim is found, not fought with");
+}
+
 #[gpui::test]
 fn opening_a_vault_records_it_for_the_next_start(cx: &mut TestAppContext) {
     let store = tempfile::tempdir().unwrap();

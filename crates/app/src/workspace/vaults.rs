@@ -731,8 +731,19 @@ pub(crate) fn take_startup_window(
 }
 
 /// Seed the registry with a claim taken before the run began (see [`main`]).
+///
+/// The key is the **canonical** root, because that is the key every later
+/// lookup uses: `open_vault_window` canonicalizes before consulting the
+/// registry. The startup path arrives from the recent list, which deliberately
+/// stores the displayable spelling — on Windows, the same folder without the
+/// verbatim `\\?\` prefix. Seeding with the path as spelled misses the run's
+/// own claim, the next `claim_vault` then collides with this process's own
+/// handle, and the vault is refused with a message naming the very pid that
+/// holds it (which is how a normal Windows start landed on the vault picker
+/// with every row refusing the same way).
 pub(crate) fn seed_claim(root: PathBuf, claim: Option<Claim>, cx: &mut App) {
     if let Some(claim) = claim {
+        let root = root.canonicalize().unwrap_or(root);
         cx.update_global::<VaultWindows, _>(|g, _cx| {
             g._claims.insert(root, claim);
         });
