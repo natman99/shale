@@ -42,6 +42,12 @@ impl Workspace {
     /// debounces, which is what keeps typing a word at one request per word
     /// rather than one per character.
     pub(super) fn send_note_to_checker(&mut self, cx: &mut Context<Self>) {
+        // The drawn underlines follow the text the moment it moves, whatever
+        // the checker is doing: it answers a debounce later, and until it does
+        // the old notes are what the frame draws. Whether one is even running
+        // is beside the point — a note handed over by a test hook or left over
+        // from before `:harper off` has to stay on its words all the same.
+        self.sync_checker_notes(cx);
         let Some(spell) = self.spell.clone() else {
             return;
         };
@@ -63,23 +69,48 @@ impl Workspace {
     /// rows are the checker's own offers.
     pub(super) fn show_checker_notes(&mut self, spell: Entity<Spell>, cx: &mut Context<Self>) {
         let notes: Vec<Diagnostic> = spell.read(cx).diagnostics().to_vec();
+        // A publish places its notes in the text the server was sent, which is
+        // older than the buffer whenever the user kept typing while the answer
+        // was on its way — that text is what the re-place starts from. Notes
+        // that have not changed are already sitting at offsets synced to the
+        // buffer (a notify from a fixes answer, say), and their anchor text
+        // stays where the last sync left it.
+        if notes != self.checker_notes {
+            self.notes_text = spell.read(cx).sent_text().to_string();
+        }
         self.show_notes(notes, cx);
     }
 
     /// Put a fresh set of notes on the open note: the underlines, the count, and
-    /// the rows of a popup that is up.
+    /// the rows of a popup that is up. The notes arrive placed against
+    /// [`Self::notes_text`], which the caller sets first.
     pub(super) fn show_notes(&mut self, notes: Vec<Diagnostic>, cx: &mut Context<Self>) {
         self.checker_notes = notes;
+        self.sync_checker_notes(cx);
+        self.refresh_popup_rows(cx);
+        cx.notify();
+    }
+
+    /// Re-place the current notes onto the buffer the caret is in and hand the
+    /// editor the offsets to draw. Without this the notes keep the byte offsets
+    /// of the text they were placed in, and every edit slides the whole note
+    /// out from under them: the squiggles stay put while their words move, so
+    /// one keystroke near the top of a page moves every underline below it.
+    fn sync_checker_notes(&mut self, cx: &mut Context<Self>) {
+        let Some(editor) = self.editor().cloned() else {
+            return;
+        };
+        let text = editor.read_with(cx, |editor, _cx| editor.caret_text());
+        if self.notes_text != text {
+            self.checker_notes = shift_notes(&self.checker_notes, &self.notes_text, &text);
+            self.notes_text = text;
+        }
         let marks: Vec<(usize, usize)> = self
             .checker_notes
             .iter()
             .map(|note| (note.start, note.end))
             .collect();
-        if let Some(editor) = self.editor().cloned() {
-            editor.update(cx, |editor, cx| editor.set_marks(marks, cx));
-        }
-        self.refresh_popup_rows(cx);
-        cx.notify();
+        editor.update(cx, |editor, cx| editor.set_marks(marks, cx));
     }
 
     /// Start or stop the spell and grammar checker, whatever the config asked for
@@ -141,5 +172,125 @@ impl Workspace {
             self.say("spellcheck off", cx);
         }
         cx.notify();
+    }
+}
+
+/// Re-place the checker's notes from `old` text onto `new` text.
+///
+/// The two texts are compared from both ends: everything before the first
+/// difference and after the last one is the same text, so a note outside the
+/// changed span keeps its word — notes above the span untouched, notes below it
+/// shifted by the span's growth or shrinkage. A note the span touches is
+/// dropped: the edit landed inside the flagged text, and the checker's next
+/// publish (debounced, a few hundred ms away) re-flags whatever the word has
+/// become. Keeping a squiggle over text the user is mid-editing is the same
+/// lie the unshifted offsets were, one word smaller.
+fn shift_notes(notes: &[Diagnostic], old: &str, new: &str) -> Vec<Diagnostic> {
+    if old == new {
+        return notes.to_vec();
+    }
+    let prefix = old
+        .bytes()
+        .zip(new.bytes())
+        .take_while(|(a, b)| a == b)
+        .count();
+    // Bounded by the slices past the prefix, so the two ends can never overlap.
+    let suffix = old[prefix..]
+        .bytes()
+        .rev()
+        .zip(new[prefix..].bytes().rev())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let old_end = old.len() - suffix;
+    let delta = new.len() as isize - old.len() as isize;
+    notes
+        .iter()
+        .filter_map(|note| {
+            let mut note = note.clone();
+            if note.end > prefix && note.start < old_end {
+                return None;
+            }
+            if note.start >= old_end {
+                note.start = note.start.saturating_add_signed(delta);
+                note.end = note.end.saturating_add_signed(delta);
+            }
+            (note.start < note.end).then_some(note)
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A note on the flagged word, the shape Harper sends for a spelling.
+    fn note(text: &str, word: &str) -> Diagnostic {
+        let at = text.find(word).unwrap();
+        Diagnostic {
+            start: at,
+            end: at + word.len(),
+            message: format!("Did you mean to spell `{word}` this way?"),
+            code: "SpellCheck".to_string(),
+        }
+    }
+
+    /// The flagged word sits on a line **below** the edit site. A test whose
+    /// interesting range is at offset 0 cannot see drift: the whole point is
+    /// that text above the note moved and the note has to follow it.
+    #[test]
+    fn a_note_below_an_insert_follows_the_text() {
+        let old = "first line\nsecond line has wrogn words\n";
+        let new = "XY first line\nsecond line has wrogn words\n";
+        let found = shift_notes(&[note(old, "wrogn")], old, new);
+        assert_eq!(found.len(), 1);
+        let at = new.find("wrogn").unwrap();
+        assert_eq!(
+            (found[0].start, found[0].end),
+            (at, at + 5),
+            "the squiggle stays on its word, not at the old byte offsets"
+        );
+    }
+
+    #[test]
+    fn a_note_above_an_insert_stays_put() {
+        let old = "wrogn first\nsecond line\n";
+        let new = "wrogn first\nsecond XY line\n";
+        let found = shift_notes(&[note(old, "wrogn")], old, new);
+        assert_eq!(found.len(), 1);
+        assert_eq!(&new[found[0].start..found[0].end], "wrogn");
+    }
+
+    #[test]
+    fn a_deletion_pulls_later_notes_back() {
+        let old = "one two three\nfour wrogn five\n";
+        let new = "one \nfour wrogn five\n";
+        let found = shift_notes(&[note(old, "wrogn")], old, new);
+        assert_eq!(found.len(), 1);
+        let at = new.find("wrogn").unwrap();
+        assert_eq!((found[0].start, found[0].end), (at, at + 5));
+    }
+
+    /// The edit landed inside the flagged word itself. The note goes — the
+    /// next publish re-flags whatever the word has become — while notes the
+    /// edit did not touch survive on their own words.
+    #[test]
+    fn a_note_the_edit_lands_inside_is_dropped() {
+        let old = "wrogn first\nsecond line\n";
+        let new = "wr o gn first\nsecond line\n";
+        let mut notes = vec![note(old, "wrogn")];
+        let below = note(old, "second");
+        notes.push(below);
+        let found = shift_notes(&notes, old, new);
+        assert_eq!(found.len(), 1, "the edited word's note goes");
+        let at = new.find("second").unwrap();
+        assert_eq!((found[0].start, found[0].end), (at, at + 6));
+    }
+
+    #[test]
+    fn unchanged_text_moves_nothing() {
+        let text = "second line has wrogn words\n";
+        let found = shift_notes(&[note(text, "wrogn")], text, text);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].start, text.find("wrogn").unwrap());
     }
 }

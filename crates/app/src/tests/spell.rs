@@ -102,3 +102,75 @@ fn checker_notes_survive_the_painted_text(cx: &mut TestAppContext) {
         .unwrap();
     assert!(marks.is_empty(), "a new note inherits no underlines");
 }
+
+/// The drawn underlines follow the text the moment it moves. The checker answers
+/// a debounce later, and until it does the old notes are what the frame draws —
+/// so they have to slide with the words they belong to, not sit at the byte
+/// offsets of a note that no longer exists. One keystroke near the top of a
+/// page used to move every underline below it.
+#[gpui::test]
+fn the_underlines_follow_the_text_while_the_checker_thinks(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let text = "one two\nthree wrogn four\n";
+    std::fs::write(dir.path().join("a.md"), text).unwrap();
+    let vault = Rc::new(Vault::open(dir.path()).unwrap());
+    let mut config = Config::default();
+    config.appearance.theme = "mocha".to_string();
+    // No server: the notes are the ones the window already holds, and the test
+    // is about what an edit does to them before any answer could arrive.
+    config.spellcheck.command = "definitely-not-installed".into();
+
+    cx.update(|cx| cx.bind_keys(keybindings()));
+    let window = cx.add_window(|_window, cx| Workspace::new(vault.clone(), Rc::new(config), cx));
+    let cx = &mut VisualTestContext::from_window(window.into(), cx);
+    window
+        .update(cx, |ws, window, cx| {
+            ws.focus_editor(&FocusEditor, window, cx);
+        })
+        .unwrap();
+    window
+        .update(cx, |ws, _window, cx| {
+            ws.open_note(&PathBuf::from("a.md"), cx)
+        })
+        .unwrap();
+    let wrogn = text.find("wrogn").unwrap();
+    window
+        .update(cx, |ws, _window, cx| {
+            ws.set_checker_notes(
+                vec![crate::lsp::Diagnostic {
+                    start: wrogn,
+                    end: wrogn + 5,
+                    message: "Did you mean to spell `wrogn` this way?".to_string(),
+                    code: "SpellCheck".to_string(),
+                }],
+                cx,
+            )
+        })
+        .unwrap();
+
+    // Type at the very start of the note: every byte below the caret moves.
+    cx.simulate_keystrokes("0 i");
+    cx.simulate_input("XY");
+    cx.simulate_keystrokes("escape");
+
+    let marks = window
+        .update(cx, |ws, _window, cx| {
+            ws.editor()
+                .unwrap()
+                .read_with(cx, |editor, _cx| editor.marks().to_vec())
+        })
+        .unwrap();
+    let text = window
+        .update(cx, |ws, _window, cx| {
+            ws.editor()
+                .unwrap()
+                .read_with(cx, |editor, _cx| editor.text())
+        })
+        .unwrap();
+    let at = text.find("wrogn").unwrap();
+    assert_eq!(
+        marks,
+        vec![(at, at + 5)],
+        "the squiggle followed its word down the page, text was: {text:?}"
+    );
+}

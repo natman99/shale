@@ -70,6 +70,9 @@ impl Workspace {
     /// can be tested headlessly. Only the tests call it.
     #[cfg(test)]
     pub(crate) fn set_checker_notes(&mut self, notes: Vec<Diagnostic>, cx: &mut Context<Self>) {
+        // Test notes are placed against what the buffer holds right now, which
+        // is what a publish's offsets would be measured in.
+        self.notes_text = self.caret_text(cx);
         self.show_notes(notes, cx);
     }
     /// Whether a checker process is running. Only the tests ask: the window's

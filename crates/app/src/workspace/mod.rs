@@ -136,6 +136,13 @@ pub(crate) struct Workspace {
     /// pointer can open a popup for the word under the cursor without asking the
     /// server anything — which is also what makes that path testable.
     checker_notes: Vec<Diagnostic>,
+    /// The text [`Self::checker_notes`] are byte offsets into. Every publish
+    /// places its notes in the text the server was last sent, and every edit
+    /// moves the buffer out from under them; [`Self::sync_checker_notes`]
+    /// re-places the notes onto the caret's buffer and updates this, so the
+    /// drawn underlines stay on their words while the checker is still thinking
+    /// instead of sliding across the note.
+    notes_text: String,
     /// The popup the window is showing, if any. There is one slot and one only:
     /// opening another replaces it, and every way out goes through `close_popup`.
     popup: Option<Entity<crate::popup::Popup>>,
@@ -643,6 +650,7 @@ impl Workspace {
 
             spell,
             checker_notes: Vec::new(),
+            notes_text: String::new(),
             popup: None,
             popup_return_focus: None,
             popup_anchor: None,

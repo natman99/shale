@@ -278,6 +278,13 @@ impl Spell {
         &self.diagnostics
     }
 
+    /// The text the server was last sent, which is what every range in
+    /// [`Self::diagnostics`] is a position in. The window needs it to re-place
+    /// notes that are still on screen after the buffer has moved on.
+    pub(crate) fn sent_text(&self) -> &str {
+        self.doc.text()
+    }
+
     /// Ask the server what can be done about the buffer range `start..end` — the
     /// note the user is looking at, from the popup. The answer arrives as a
     /// notification on this entity, which is what fills the popup's rows.
