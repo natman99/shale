@@ -2582,6 +2582,9 @@ token-pushing, no range/LOS math.
   probability question), and dice-click chips (the cursor is the door).
 - **P7.3 Random generators** (brainstorm ✅) — the vault structure *is* the table: a
   folder of notes is a random table, frontmatter carries weights. No new table format.
+  **Design pass 2026-12-07: `random-plan.md`** — machinery inventory, EDGE-R ledger,
+  milestones M1–M6 (M5 carries the 2026-11-13 insert-verb ruling, M6 rides P7.8's
+  convention), and seven open questions awaiting rulings.
 - **P7.4 GM screen — closed 2026-11-27** (brainstorm ✅) — mostly saved queries (P4.3)
   plus a pane flag; the "screen" is a layout, not a feature. **As built:** the screen is
   the note that *declares* itself — frontmatter `type: gm-screen`, the same `type:`
