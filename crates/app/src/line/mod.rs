@@ -110,6 +110,12 @@ pub(crate) struct HitLine {
     /// to test it is to read the paint that made it.
     #[allow(dead_code)]
     pub(crate) roll_badge: bool,
+    /// The session-linked readout this row painted (roadmap P7.10), with the band it
+    /// painted it in — relative to the line's left edge, the same space the fold
+    /// marker's ranges use — and the chip it painted. This one **is** a hit target:
+    /// a click inside the band acts on the chip, and the tests read the same record
+    /// because a chip that is computed but never reaches the screen is a bug.
+    pub(crate) gm: Option<GmPainted>,
     /// First buffer byte of the segment.
     pub(crate) start: usize,
     /// End of the segment, exclusive.
@@ -376,6 +382,37 @@ pub(crate) struct LineElement {
     /// ([`crate::style::ROLL_BADGE_COLUMNS`]). A click on the pill lands on the
     /// marker's first byte, which brings the source back for editing.
     pub(crate) roll_badge: Option<usize>,
+    /// A session-linked readout (roadmap P7.10): the cue's section hint or the
+    /// counter's bar, painted after the row's text like the dice chip. Unlike the
+    /// dice chip this one answers a click, so the paint records what it drew and
+    /// where — the `HitLine`/`PhantomHit` discipline: the click acts on the
+    /// payload the paint carried, never on a search of the text.
+    pub(crate) gm: Option<GmChip>,
+}
+
+/// A session-linked chip (roadmap P7.10), as the core scan found it. The payload
+/// is what a click acts on: the counter's byte range gets spliced, the cue's
+/// title gets copied. It is only honest against the text that was scanned — the
+/// click re-checks it against the buffer before acting (chips-plan EDGE-C1).
+#[derive(Debug, Clone)]
+pub(crate) enum GmChip {
+    /// `> [!cue]`: the section hint beside the header row.
+    Cue(shale_core::chips::CueChip),
+    /// `> [!counter]`: the bar after the `n / m` row.
+    Counter(shale_core::chips::CounterChip),
+}
+
+/// What a row's session-linked readout turned out to be once measured: the cue's
+/// shaped words, or the counter's bar geometry in cells.
+enum PreparedGm {
+    /// The section hint, shaped (`→ The Fall`, or just `→` when only that fits).
+    /// Boxed: a shaped line is far bigger than bar geometry, and the prepaint
+    /// enum sits on the stack of every row's paint pass.
+    Cue(Box<ShapedLine>),
+    /// The bar: `cells` cells wide, `filled` of them filled. A bar wider than the
+    /// row's room is no bar at all — the gutter's clock mark already says what the
+    /// box is, so there is no fallback shape to fall back to.
+    Counter { cells: usize, filled: usize },
 }
 
 /// Which length a row of `room` pixels can afford for a readout of `full` / `short`
@@ -418,6 +455,19 @@ pub(crate) struct Chip {
     pub(crate) short: SharedString,
 }
 
+/// A session-linked readout as it was painted: where the band sits and what the
+/// band means. The click and the tests read the same record, so "the bar painted
+/// there" and "the click acted there" cannot drift apart.
+#[derive(Debug, Clone)]
+pub(crate) struct GmPainted {
+    /// The painted band, relative to the line's left edge — the coordinate space
+    /// [`HitLine::fold_marker`] ranges use, which is what a click's `local_x`
+    /// is measured in.
+    pub(crate) band: (Pixels, Pixels),
+    /// The chip that was painted, payload included.
+    pub(crate) chip: GmChip,
+}
+
 /// A row a queued proposal would take away.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct DiffRow {
@@ -449,6 +499,9 @@ pub(crate) struct LinePrepaint {
     chip: Option<ShapedLine>,
     /// The row's readout did not fit in any length, so its gutter mark is saying that.
     chip_gutter: bool,
+    /// The session-linked readout chosen for this row (roadmap P7.10), measured
+    /// against the row's room like the dice chip, or `None` when the row has none.
+    gm: Option<PreparedGm>,
     /// One entry per cell, for a table row.
     cells: Vec<CellShaped>,
     /// The fold marker (` 4 more lines`), shaped separately because it is not part of
@@ -806,10 +859,67 @@ impl Element for LineElement {
                     ChipFit::Gutter => (None, true),
                 },
             };
+            // The session-linked readout (roadmap P7.10), measured against the same
+            // room. The cue's hint is words, so it takes the dice chip's full/short
+            // rule; the counter's bar is quads, so its rule is one comparison: cells
+            // that fit, or no bar. Neither has a gutter fallback because the gutter
+            // already carries the box's mark — a flag or a clock — and a second glyph
+            // would be the same sentence said twice.
+            let gm = self.gm.as_ref().and_then(|gm| match gm {
+                GmChip::Cue(cue) => {
+                    let anchor = cue.anchor.as_ref()?;
+                    let style = RunStyle {
+                        color: self.palette.tag,
+                        ..RunStyle::plain(&self.palette)
+                    };
+                    let full: SharedString = format!("→ {anchor}").into();
+                    let short: SharedString = "→".into();
+                    let full = text_system.shape_line(
+                        full.clone(),
+                        px(self.size),
+                        &[style.text_run(full.len(), &base_font)],
+                        None,
+                    );
+                    let short = text_system.shape_line(
+                        short.clone(),
+                        px(self.size),
+                        &[style.text_run(short.len(), &base_font)],
+                        None,
+                    );
+                    match chip_fit(room, full.width(), short.width()) {
+                        ChipFit::Full => Some(PreparedGm::Cue(Box::new(full))),
+                        // The arrow alone says "anchored" without naming where; the
+                        // gutter flag already says what the row is, so half a hint
+                        // still beats no hint.
+                        ChipFit::Short => Some(PreparedGm::Cue(Box::new(short))),
+                        ChipFit::Gutter => None,
+                    }
+                }
+                GmChip::Counter(counter) => {
+                    // Ruling C: `min(m, 12)` cells, filled = round(n/m × cells). A
+                    // maximum of zero has no cells to paint (EDGE-C4), and a value
+                    // past its maximum paints full (EDGE-C3) — the bar is paint, the
+                    // numbers are the truth.
+                    let cells = counter.max.clamp(0, 12) as usize;
+                    if cells == 0 {
+                        return None;
+                    }
+                    let filled = if counter.max <= 0 {
+                        0
+                    } else {
+                        ((counter.value.max(0) as f64 / counter.max as f64) * cells as f64).round()
+                            as usize
+                    }
+                    .min(cells);
+                    let width = self.char_width * cells as f32;
+                    (width <= room).then_some(PreparedGm::Counter { cells, filled })
+                }
+            });
             return LinePrepaint {
                 line: Some(line),
                 chip,
                 chip_gutter,
+                gm,
                 cells: Vec::new(),
                 marker,
                 fold_glyph,
@@ -858,6 +968,7 @@ impl Element for LineElement {
             // about a cell, not a request.
             chip: None,
             chip_gutter: false,
+            gm: None,
             cells,
             marker: None,
             fold_glyph: None,
@@ -1037,6 +1148,10 @@ impl Element for LineElement {
         // Whether the roll cue's die pill was painted on this line: the hit record
         // reads the paint, not the request, the same way the chip record does.
         let mut roll_badge_painted = false;
+        // What the session-linked readout painted, band and payload (roadmap P7.10):
+        // the click acts on this record, so it is filed on the hit line the same
+        // frame it is painted.
+        let mut gm_painted: Option<GmPainted> = None;
         // How far past the row's text a readout starts: a fold marker already claimed
         // that ground, so the chip steps over it.
         let mut chip_after = px(0.);
@@ -1257,6 +1372,57 @@ impl Element for LineElement {
                     tracing::warn!(row = self.row, "failed to paint dice chip: {err:#}");
                 }
             }
+
+            // The session-linked readout (roadmap P7.10), after the row's text and
+            // any dice readout. The cue's hint is shaped words; the counter's bar is
+            // quads — ruling C, because a block glyph the font does not hold is a
+            // tofu box and two quads cannot fail that way. Both fade with the row
+            // (EDGE-C10): a dimmed bar is a faded bar, not a hidden one.
+            if let Some(prep) = prepaint.gm.as_ref() {
+                let x = bounds.left() + line.width() + self.char_width + chip_after;
+                match prep {
+                    PreparedGm::Cue(shape) => {
+                        if let Err(err) = shape.paint(
+                            gpui::point(x, bounds.top()),
+                            px(theme::line_height(self.size)),
+                            gpui::TextAlign::default(),
+                            None,
+                            window,
+                            cx,
+                        ) {
+                            tracing::warn!(row = self.row, "failed to paint cue chip: {err:#}");
+                        }
+                        gm_painted = Some(GmPainted {
+                            band: (x - bounds.left(), x - bounds.left() + shape.width()),
+                            chip: self.gm.clone().expect("the shape came from the chip"),
+                        });
+                    }
+                    PreparedGm::Counter { cells, filled } => {
+                        let cell = self.char_width;
+                        let h = px(self.size * 0.45);
+                        let y = bounds.top() + (px(self.height()) - h) / 2.;
+                        let accent = fade(self.palette.callout_warning, self.palette.bg, self.dim);
+                        let empty = fade(self.palette.dim, self.palette.bg, self.dim);
+                        for i in 0..*cells {
+                            let x0 = x + cell * i as f32 + px(0.5);
+                            window.paint_quad(fill(
+                                Bounds {
+                                    origin: gpui::point(x0, y),
+                                    size: gpui::Size {
+                                        width: cell - px(1.),
+                                        height: h,
+                                    },
+                                },
+                                rgb(if i < *filled { accent } else { empty }),
+                            ));
+                        }
+                        gm_painted = Some(GmPainted {
+                            band: (x - bounds.left(), x - bounds.left() + cell * *cells as f32),
+                            chip: self.gm.clone().expect("the shape came from the chip"),
+                        });
+                    }
+                }
+            }
         }
 
         // Record for hit-testing.
@@ -1301,6 +1467,7 @@ impl Element for LineElement {
                     .map(|chip| chip.text.to_string()),
                 chip_gutter: prepaint.chip_gutter,
                 roll_badge: roll_badge_painted,
+                gm: gm_painted,
                 caret: self.cursor_col.is_some(),
             };
             // A foreign row answers for the note it was cut from, so it is filed

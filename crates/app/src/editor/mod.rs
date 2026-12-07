@@ -123,6 +123,12 @@ pub enum EditorEvent {
     /// show, or the note has nowhere to put one. Said rather than swallowed — a
     /// pressed key that is silent reads as a broken key.
     AttachmentRefused { reason: String },
+    /// A session-linked chip was clicked (roadmap P7.10) and the editor has done
+    /// its half — spliced the number, or put the track name on the clipboard. What
+    /// comes back is the receipt to say: a click the hand made deserves the same
+    /// one line `:yank` gives (chips-plan ruling H), and a refusal ("the counter is
+    /// full") is said rather than swallowed.
+    ChipSaid(String),
     /// The pointer moved over the note, landing on buffer offset `offset` of
     /// line `line`, at the window position `at`.
     ///
@@ -354,6 +360,10 @@ pub struct MarkdownEditor {
     /// Cached against the buffer's change id like the style spans, because the arithmetic
     /// is exact and a frame runs on every keystroke. P4.15 M2.
     chip_cache: Option<(u64, Vec<(usize, crate::line::Chip)>)>,
+    /// The cue and counter chips (roadmap P7.10), keyed the same way the dice
+    /// readouts are: by the buffer's change id, keyed by the row end they hang
+    /// after. The scan is one pass over the text; the render pass looks rows up.
+    gm_cache: Option<(u64, Vec<(usize, crate::line::GmChip)>)>,
     /// Wiki-link spans in the current buffer text (buffer byte offsets).
     links: Vec<WikiLink>,
     /// The vault the note lives in, which an image embed's target is resolved
@@ -680,6 +690,7 @@ impl MarkdownEditor {
             style_cache: None,
             quote_cache: None,
             chip_cache: None,
+            gm_cache: None,
             links: Vec::new(),
             vault: None,
             attachment_folder: shale_core::attachments::attachments_rel(),
@@ -760,6 +771,7 @@ impl MarkdownEditor {
         self.style_cache = None;
         self.quote_cache = None;
         self.chip_cache = None;
+        self.gm_cache = None;
         // The answer belongs to the program that was on screen, and that program is
         // gone: a query note's table must not be the last thing this view remembers.
         self.answer = None;
@@ -779,6 +791,7 @@ impl MarkdownEditor {
         self.style_cache = None;
         self.quote_cache = None;
         self.chip_cache = None;
+        self.gm_cache = None;
         // The answer belongs to the program that was on screen, and that program is
         // gone: a query note's table must not be the last thing this view remembers.
         self.answer = None;
@@ -1259,6 +1272,44 @@ impl MarkdownEditor {
             .unwrap_or_default()
     }
 
+    /// The cue and counter chips (roadmap P7.10) in the current buffer, keyed by the
+    /// buffer byte their row ends at — the same key the dice readouts use, so the
+    /// render pass looks them up the same way.
+    ///
+    /// The scan is `shale_core::chips`: one pass over the text, cached against the
+    /// buffer's change id. A cue with no anchor is dropped here rather than at paint:
+    /// an unanchored cue has no hint to show (chips-plan EDGE-C7/C8), and the box's
+    /// gutter flag already says what the row is.
+    pub(crate) fn gm_chips(&mut self) -> &[(usize, crate::line::GmChip)] {
+        let id = self.note.buffer.borrow().change_id();
+        if self
+            .gm_cache
+            .as_ref()
+            .is_some_and(|(cached, _)| *cached != id)
+        {
+            self.gm_cache = None;
+        }
+        if self.gm_cache.is_none() {
+            let text = self.note.buffer.borrow().text().to_string();
+            let mut chips: Vec<(usize, crate::line::GmChip)> = shale_core::chips::cues(&text)
+                .into_iter()
+                .filter(|cue| cue.anchor.is_some())
+                .map(|cue| (cue.row_end, crate::line::GmChip::Cue(cue)))
+                .collect();
+            chips.extend(
+                shale_core::chips::counters(&text)
+                    .into_iter()
+                    .map(|counter| (counter.row_end, crate::line::GmChip::Counter(counter))),
+            );
+            chips.sort_by_key(|(at, _)| *at);
+            self.gm_cache = Some((id, chips));
+        }
+        self.gm_cache
+            .as_ref()
+            .map(|(_, chips)| chips.as_slice())
+            .unwrap_or_default()
+    }
+
     /// What the query note in hand answers, as this view last measured it. `None`
     /// when the note is not a query note, or does not parse as one.
     ///
@@ -1534,6 +1585,7 @@ impl MarkdownEditor {
         self.style_cache = None;
         self.quote_cache = None;
         self.chip_cache = None;
+        self.gm_cache = None;
         self.wrap_cache = None;
         // A mode change can start or stop the computation: raw draws no table, and
         // live draws one, so the cached answer goes with the view that made it.

@@ -134,6 +134,24 @@ impl MarkdownEditor {
                 cx.notify();
                 return;
             }
+            // A session-linked chip (roadmap P7.10): a click on the painted band
+            // acts on the chip, not on the caret — the fold marker set the
+            // precedent that the gesture is about the thing clicked (chips-plan
+            // ruling I). The band and the payload both come from the paint's own
+            // record, so the click cannot land on a counter the screen is not
+            // showing; the payload is re-checked against the buffer before a byte
+            // is spliced, because a range is never reused across an edit (EDGE-C1).
+            if let Some(painted) = hit
+                .gm
+                .as_ref()
+                .filter(|p| p.band.0 <= local_x && local_x <= p.band.1)
+            {
+                // Cloned out first: the hit record belongs to `self`, and the click
+                // acts on `self`.
+                let chip = painted.chip.clone();
+                self.on_gm_chip(&chip, cx);
+                return;
+            }
             // A table's rule line is painted on the edge of a row that is, so a
             // click there already belongs to that row; the delimiter row it
             // stands for has no display line of its own unless the cursor is on
@@ -158,6 +176,85 @@ impl MarkdownEditor {
                 None => self.buffer.borrow_mut().set_cursor(offset),
             }
             cx.notify();
+        }
+    }
+
+    /// The click a session-linked chip answers (roadmap P7.10).
+    ///
+    /// The counter's tick splices the value's digits in place — one undo group,
+    /// the caret unmoved, and the vim `.` register untouched, because the edit
+    /// never passes through the vim engine (EDGE-C5). It increments by one and
+    /// stops at the maximum: past full the bar would lie, and winding a counter
+    /// back is editing the text, which is always available (ruling B).
+    ///
+    /// The cue's copy hands over the header's title bytes, trimmed and raw — the
+    /// title is plain text, not markdown to resolve (ruling G) — and a cue with
+    /// no title has no track name to copy, so the click says nothing (ruling F).
+    pub(super) fn on_gm_chip(&mut self, chip: &crate::line::GmChip, cx: &mut Context<Self>) {
+        use crate::line::GmChip;
+        match chip {
+            GmChip::Cue(cue) => {
+                let Some(title) = cue.title.clone() else {
+                    return;
+                };
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(title.clone()));
+                cx.emit(EditorEvent::ChipSaid(format!("copied {title}")));
+            }
+            GmChip::Counter(counter) => {
+                let name = counter.title.clone().unwrap_or_else(|| "counter".into());
+                // EDGE-C1: the record belongs to the text that was painted. If the
+                // buffer moved under it — an agent write, a disk reload, another
+                // window — the digits are not where the record says they are, and
+                // the click does nothing rather than splice a wrong range.
+                let fresh = {
+                    let buffer = self.buffer.borrow();
+                    let text = buffer.text();
+                    text.get(counter.value_range.0..counter.row_end)
+                        .is_some_and(|row| {
+                            shale_core::chips::counter_line(row).is_some_and(
+                                |(value, digits, max)| {
+                                    digits.start == 0
+                                        && value == counter.value
+                                        && max == counter.max
+                                        && counter.value_range.1
+                                            == counter.value_range.0 + digits.end
+                                },
+                            )
+                        })
+                };
+                if !fresh {
+                    cx.emit(EditorEvent::ChipSaid(format!(
+                        "{name}: the note changed under the chip — click again"
+                    )));
+                    return;
+                }
+                if counter.max <= 0 {
+                    // EDGE-C4: no maximum to tick toward. Said, not swallowed.
+                    cx.emit(EditorEvent::ChipSaid(format!(
+                        "{name}: no maximum to tick toward"
+                    )));
+                    return;
+                }
+                if counter.value >= counter.max {
+                    cx.emit(EditorEvent::ChipSaid(format!(
+                        "{name} is full — edit the number to wind it back"
+                    )));
+                    return;
+                }
+                let moved = counter.value + 1;
+                let edits = [(
+                    counter.value_range.0,
+                    counter.value_range.1,
+                    moved.to_string(),
+                )];
+                match self.apply_tracker_edits(&edits, cx) {
+                    Ok(()) => cx.emit(EditorEvent::ChipSaid(format!(
+                        "{name}: {} → {moved}",
+                        counter.value
+                    ))),
+                    Err(reason) => cx.emit(EditorEvent::ChipSaid(reason)),
+                }
+            }
         }
     }
 

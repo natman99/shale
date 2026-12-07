@@ -106,6 +106,9 @@ impl Render for MarkdownEditor {
         // The `!p` readouts, computed at most once per edit and looked up per row. Copied
         // out rather than borrowed because the loop below asks the view for plenty else.
         let chips: Vec<(usize, crate::line::Chip)> = self.chips().to_vec();
+        // The cue and counter chips (roadmap P7.10), same once-per-edit discipline
+        // as the dice readouts: one scan per change id, a lookup per row.
+        let gm_chips: Vec<(usize, crate::line::GmChip)> = self.gm_chips().to_vec();
         // Tables are painted as aligned grids instead of raw markdown: one plan
         // per buffer row, and a row that has one never soft-wraps, which the wrap
         // model has to be told about so it agrees with the paint. Raw mode has no
@@ -1067,6 +1070,17 @@ impl Render for MarkdownEditor {
                                     None
                                 } else {
                                     chips
+                                        .iter()
+                                        .find(|(at, _)| *at == dl.end)
+                                        .map(|(_, chip)| chip.clone())
+                                },
+                                // The session-linked chips ride the same rule as the
+                                // dice readout: a fenced block's rows are code, and a
+                                // `[!counter]` inside one is a snippet line, not a box.
+                                gm: if block {
+                                    None
+                                } else {
+                                    gm_chips
                                         .iter()
                                         .find(|(at, _)| *at == dl.end)
                                         .map(|(_, chip)| chip.clone())

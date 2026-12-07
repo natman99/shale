@@ -887,6 +887,10 @@ impl Workspace {
                 }
                 EditorEvent::AttachmentCaptured { path } => ws.note_captured(path, cx),
                 EditorEvent::AttachmentRefused { reason } => ws.capture_refused(reason, cx),
+                // A chip click's receipt: the editor did the edit or the copy; the
+                // window says what happened, because a click that is silent reads
+                // as a broken click (chips-plan ruling H).
+                EditorEvent::ChipSaid(said) => ws.say(said.clone(), cx),
                 // Everything else the editor reports is handled by the subscription
                 // the tab itself makes, which needs no window.
                 EditorEvent::FollowLink { .. }

@@ -1,0 +1,281 @@
+//! Session-linked chips (roadmap P7.10 M2/M3): what the frame paints beside a cue
+//! or counter box, and what clicking that paint does.
+//!
+//! The paint is the contract. These tests read the `HitLine` records the last frame
+//! filed — the same records the click reads — so "the bar was computed" and "the bar
+//! reached the screen" cannot be different claims. The scan's own arithmetic is
+//! pinned in `shale-core`'s `chips` tests; what is pinned here is the paint, the
+//! click, the receipt, and the ruling's own test: two counters, tick one, the other
+//! is byte-identical.
+
+use super::*;
+
+/// A scene with both boxes under a heading: the cue is anchored to `The Fall`,
+/// the counter has one number row.
+const SCENE: &str =
+    "# Act I\n\n## The Fall\n\n> [!cue] The Apotheosis\n\n> [!counter] Unmaking clock\n> 4 / 5\n";
+
+fn opened(cx: &mut TestAppContext, text: &str) -> (tempfile::TempDir, WindowHandle<Workspace>) {
+    let (dir, window) = vault_with(cx, &[("scene.md", text)]);
+    let mut vcx = VisualTestContext::from_window(window.into(), cx);
+    window
+        .update(&mut vcx, |ws, _window, cx| {
+            ws.open_note(&PathBuf::from("scene.md"), cx)
+        })
+        .unwrap();
+    vcx.simulate_keystrokes("escape");
+    (dir, window)
+}
+
+/// The session-linked readouts the last frame painted: kind, the band's left and
+/// right edges in **window** pixels, and the row's top and bottom. The click reads
+/// the same records; the tests click where the paint says it painted.
+fn gm_bands(
+    window: &WindowHandle<Workspace>,
+    cx: &mut VisualTestContext,
+) -> Vec<(String, f32, f32, f32, f32)> {
+    window
+        .update(cx, |ws, _window, cx| {
+            let editor = ws
+                .pane()
+                .active_tab()
+                .editor()
+                .cloned()
+                .expect("the note is open");
+            editor.read_with(cx, |editor, _cx| {
+                editor
+                    .hit_lines
+                    .iter()
+                    .filter_map(|line| {
+                        let painted = line.gm.as_ref()?;
+                        let kind = match &painted.chip {
+                            crate::line::GmChip::Cue(_) => "cue",
+                            crate::line::GmChip::Counter(_) => "counter",
+                        };
+                        Some((
+                            kind.to_string(),
+                            (line.bounds.left() + painted.band.0).as_f32(),
+                            (line.bounds.left() + painted.band.1).as_f32(),
+                            line.bounds.top().as_f32(),
+                            line.bounds.bottom().as_f32(),
+                        ))
+                    })
+                    .collect::<Vec<_>>()
+            })
+        })
+        .unwrap()
+}
+
+/// Click the middle of a painted band: the gesture a GM's finger makes.
+fn click_band(cx: &mut VisualTestContext, band: &(String, f32, f32, f32, f32)) {
+    cx.simulate_click(
+        gpui::point(
+            gpui::px((band.1 + band.2) / 2.0),
+            gpui::px((band.3 + band.4) / 2.0),
+        ),
+        gpui::Modifiers::default(),
+    );
+}
+
+fn status(window: &WindowHandle<Workspace>, cx: &mut VisualTestContext) -> String {
+    window.update(cx, |ws, _window, _cx| ws.status()).unwrap()
+}
+
+/// The bar paints after the number row and the hint after the cue header — the
+/// claim is the frame's, not the scan's.
+#[gpui::test]
+fn the_frame_paints_the_bar_and_the_hint(cx: &mut TestAppContext) {
+    let (_dir, window) = opened(cx, SCENE);
+    let mut vcx = VisualTestContext::from_window(window.into(), cx);
+    let bands = gm_bands(&window, &mut vcx);
+    let kinds: Vec<&str> = bands.iter().map(|(kind, ..)| kind.as_str()).collect();
+    assert_eq!(
+        kinds,
+        ["cue", "counter"],
+        "the cue header and the number row each carry their readout"
+    );
+    for band in &bands {
+        assert!(
+            band.2 > band.1,
+            "the {band:?} band has width — a zero-width band is an affordance nobody can click"
+        );
+    }
+}
+
+/// EDGE-C2: two number rows in one box is ambiguous, and neither row gets a bar
+/// or a click. No affordance beats a wrong affordance.
+#[gpui::test]
+fn an_ambiguous_counter_paints_no_bar(cx: &mut TestAppContext) {
+    let (_dir, window) = opened(cx, "> [!counter] clock\n> 4 / 5\n> 2 / 9\n");
+    let mut vcx = VisualTestContext::from_window(window.into(), cx);
+    assert!(
+        gm_bands(&window, &mut vcx)
+            .iter()
+            .all(|(kind, ..)| kind != "counter"),
+        "the ambiguous box paints no bar on either row"
+    );
+}
+
+/// EDGE-C7: a cue before any heading is unanchored, and the app invents no hint.
+#[gpui::test]
+fn an_unanchored_cue_paints_no_hint(cx: &mut TestAppContext) {
+    let (_dir, window) = opened(cx, "> [!cue] Overture\n\n# Act I\n");
+    let mut vcx = VisualTestContext::from_window(window.into(), cx);
+    assert!(
+        gm_bands(&window, &mut vcx)
+            .iter()
+            .all(|(kind, ..)| kind != "cue"),
+        "nothing above the cue to anchor it to, so nothing beside it"
+    );
+}
+
+/// A counter written inside a code fence is a snippet line, not a box — the same
+/// rule the dice readout already rides.
+#[gpui::test]
+fn a_counter_inside_a_fence_is_a_snippet(cx: &mut TestAppContext) {
+    let (_dir, window) = opened(cx, "```\n> [!counter] clock\n> 4 / 5\n```\n");
+    let mut vcx = VisualTestContext::from_window(window.into(), cx);
+    assert!(
+        gm_bands(&window, &mut vcx).is_empty(),
+        "a fenced block's rows are code"
+    );
+}
+
+/// The click the ruling is about: the tick splices the number the bar stood on,
+/// in place, as plain text, and the status line says the move.
+#[gpui::test]
+fn clicking_the_bar_ticks_the_number_in_place(cx: &mut TestAppContext) {
+    let (_dir, window) = opened(cx, SCENE);
+    let mut vcx = VisualTestContext::from_window(window.into(), cx);
+    let band = gm_bands(&window, &mut vcx)
+        .into_iter()
+        .find(|(kind, ..)| kind == "counter")
+        .expect("the counter painted its bar");
+    click_band(&mut vcx, &band);
+    let text = window
+        .update(&mut vcx, |ws, _w, cx| ws.buffer_text(cx))
+        .unwrap();
+    assert!(
+        text.contains("> 5 / 5"),
+        "the number moved in the buffer: {text}"
+    );
+    assert_eq!(
+        status(&window, &mut vcx),
+        "Unmaking clock: 4 → 5",
+        "the receipt names the counter and the move"
+    );
+}
+
+/// The ruling's own test, verbatim: two counters, `4 / 5` and `4 / 9`; tick the
+/// second; the first is byte-identical. This is the bug class the identity-based
+/// payload exists to kill — a text search would not know which `4` to move.
+#[gpui::test]
+fn ticking_one_counter_leaves_the_other_byte_identical(cx: &mut TestAppContext) {
+    let (_dir, window) = opened(
+        cx,
+        "> [!counter] clock\n> 4 / 5\n\n> [!counter] doom\n> 4 / 9\n",
+    );
+    let mut vcx = VisualTestContext::from_window(window.into(), cx);
+    let before = window
+        .update(&mut vcx, |ws, _w, cx| ws.buffer_text(cx))
+        .unwrap();
+    let band = gm_bands(&window, &mut vcx)
+        .into_iter()
+        .filter(|(kind, ..)| kind == "counter")
+        .nth(1)
+        .expect("two counters painted, the second is the doom clock");
+    click_band(&mut vcx, &band);
+    let after = window
+        .update(&mut vcx, |ws, _w, cx| ws.buffer_text(cx))
+        .unwrap();
+    assert!(
+        after.contains("> 4 / 5"),
+        "the clock's row did not move: {after}"
+    );
+    assert!(after.contains("> 5 / 9"), "the doom row ticked: {after}");
+    assert_ne!(before, after, "and the buffer did change");
+}
+
+/// EDGE-C5: one `u` returns the number. The tick is one undo group.
+#[gpui::test]
+fn one_undo_returns_the_number(cx: &mut TestAppContext) {
+    let (_dir, window) = opened(cx, SCENE);
+    let mut vcx = VisualTestContext::from_window(window.into(), cx);
+    let band = gm_bands(&window, &mut vcx)
+        .into_iter()
+        .find(|(kind, ..)| kind == "counter")
+        .expect("the counter painted its bar");
+    click_band(&mut vcx, &band);
+    vcx.simulate_keystrokes("u");
+    let text = window
+        .update(&mut vcx, |ws, _w, cx| ws.buffer_text(cx))
+        .unwrap();
+    assert!(
+        text.contains("> 4 / 5"),
+        "one u took the whole tick back: {text}"
+    );
+}
+
+/// Ruling B: the tick stops at the maximum — past full the bar would lie — and the
+/// refusal is said, with the way out named.
+#[gpui::test]
+fn a_tick_stops_at_the_maximum(cx: &mut TestAppContext) {
+    let (_dir, window) = opened(cx, "> [!counter] clock\n> 5 / 5\n");
+    let mut vcx = VisualTestContext::from_window(window.into(), cx);
+    let band = gm_bands(&window, &mut vcx)
+        .into_iter()
+        .find(|(kind, ..)| kind == "counter")
+        .expect("a full bar still paints (it says full)");
+    click_band(&mut vcx, &band);
+    let text = window
+        .update(&mut vcx, |ws, _w, cx| ws.buffer_text(cx))
+        .unwrap();
+    assert!(text.contains("> 5 / 5"), "the number did not move: {text}");
+    assert_eq!(
+        status(&window, &mut vcx),
+        "clock is full — edit the number to wind it back",
+        "the refusal says why and names the way out"
+    );
+}
+
+/// Rulings G and H: the cue's click hands the title bytes to the clipboard, raw,
+/// and the status line receipts it.
+#[gpui::test]
+fn clicking_the_cue_copies_the_track_name(cx: &mut TestAppContext) {
+    let (_dir, window) = opened(cx, SCENE);
+    let mut vcx = VisualTestContext::from_window(window.into(), cx);
+    let band = gm_bands(&window, &mut vcx)
+        .into_iter()
+        .find(|(kind, ..)| kind == "cue")
+        .expect("the cue painted its hint");
+    click_band(&mut vcx, &band);
+    assert_eq!(
+        vcx.read_from_clipboard()
+            .and_then(|item| item.text())
+            .as_deref(),
+        Some("The Apotheosis"),
+        "the title bytes, raw"
+    );
+    assert_eq!(status(&window, &mut vcx), "copied The Apotheosis");
+}
+
+/// Ruling I: the click is about the chip, not about where to type. The caret stays
+/// where it was — the fold marker's precedent, kept.
+#[gpui::test]
+fn a_chip_click_leaves_the_caret_where_it_was(cx: &mut TestAppContext) {
+    let (_dir, window) = opened(cx, SCENE);
+    let mut vcx = VisualTestContext::from_window(window.into(), cx);
+    vcx.simulate_keystrokes("g g");
+    let before = window
+        .update(&mut vcx, |ws, _w, cx| ws.caret_text(cx))
+        .unwrap();
+    let band = gm_bands(&window, &mut vcx)
+        .into_iter()
+        .find(|(kind, ..)| kind == "cue")
+        .expect("the cue painted its hint");
+    click_band(&mut vcx, &band);
+    let after = window
+        .update(&mut vcx, |ws, _w, cx| ws.caret_text(cx))
+        .unwrap();
+    assert_eq!(before, after, "the caret did not move to the chip");
+}

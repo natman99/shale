@@ -29,6 +29,8 @@ use crate::mdstyle::{
 /// A counter callout's number row, as the scan found it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CounterChip {
+    /// The box's title, trimmed — the counter's name, for the receipt a tick says.
+    pub title: Option<String>,
     /// The value as written.
     pub value: i64,
     /// The maximum as written. `0` paints an empty bar and ticks nowhere (EDGE-C4).
@@ -128,8 +130,10 @@ fn callouts(text: &str) -> Vec<FoundCallout> {
 /// The `n / m` row grammar: the row's trimmed content is a run of digits, optional
 /// spaces, one `/`, optional spaces, and a run of digits — nothing else (chips-plan
 /// ruling A: prose around the numbers is prose). Returns the two values and the
-/// byte range of the value's digits within `trimmed`.
-fn counter_line(trimmed: &str) -> Option<(i64, std::ops::Range<usize>, i64)> {
+/// byte range of the value's digits within `trimmed`. `pub` so the app can
+/// re-check a painted chip against the current text before splicing it (EDGE-C1) —
+/// the same grammar the scan used, not a second one.
+pub fn counter_line(trimmed: &str) -> Option<(i64, std::ops::Range<usize>, i64)> {
     let slash = trimmed.find('/')?;
     let left = trimmed[..slash].trim_end();
     let right = trimmed[slash + 1..].trim_start();
@@ -209,6 +213,7 @@ pub fn counters(text: &str) -> Vec<CounterChip> {
                 _ => return None,
             };
             Some(CounterChip {
+                title: c.title,
                 value,
                 max,
                 value_range: (row.start + digits.start, row.start + digits.end),

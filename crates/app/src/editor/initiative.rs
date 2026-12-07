@@ -276,7 +276,7 @@ impl MarkdownEditor {
     /// Splice one verb's answer into the buffer: one undo group, dirty, and refused
     /// without a word if the buffer is read-only (EDGE-I12). The edits arrive highest
     /// offset first, which is what lets them be applied in order.
-    fn apply_tracker_edits(
+    pub(crate) fn apply_tracker_edits(
         &mut self,
         edits: &[Edit],
         cx: &mut Context<Self>,

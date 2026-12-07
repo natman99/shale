@@ -437,6 +437,10 @@ impl Workspace {
             // embed the paste inserted goes through the same dirty path as a text
             // paste — so the autosave and the checker are already chasing it.
             EditorEvent::AttachmentCaptured { .. } | EditorEvent::AttachmentRefused { .. } => {}
+            // A chip's receipt is the window's, not the tab's: the window owns the
+            // status line, and the pointer's subscription says it. The edit itself
+            // already ran inside the editor.
+            EditorEvent::ChipSaid(_) => {}
         }
         cx.notify();
     }

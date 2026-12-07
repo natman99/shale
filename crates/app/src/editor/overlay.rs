@@ -1326,6 +1326,10 @@ impl MarkdownEditor {
             // A `!r` in an embedded row is the other note's business; the badge, like
             // the readout chip, belongs to the host's rows.
             roll_badge: None,
+            // Cue and counter chips inside a block are the embedded note's scan, and
+            // the click has to answer for the buffer that owns the row — that is
+            // M4's work (chips-plan EDGE-C11/C12); the host's rows go first.
+            gm: None,
             gutter: gutter.to_vec(),
         }
     }

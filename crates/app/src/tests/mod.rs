@@ -100,6 +100,7 @@ mod attachments;
 mod autosave;
 mod beats;
 mod blocks;
+mod chips;
 mod commands;
 mod dice;
 mod editor_bench;
