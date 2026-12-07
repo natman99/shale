@@ -8,12 +8,25 @@
 use super::*;
 use crate::workspace::random::DrawSeed;
 
-/// Type a command line and press enter.
+/// Type a command line and press enter, then run the spin to its end: the
+/// draw's landing is a chain of timers, and the test scheduler arms one timer
+/// per clock advance, so the pump is the same loop `beats.rs` uses.
 fn command_line(line: &str, cx: &mut VisualTestContext) {
     cx.simulate_keystrokes("escape :");
     cx.simulate_input(line);
     cx.simulate_keystrokes("enter");
     cx.simulate_keystrokes("escape");
+    finish_spin(cx);
+}
+
+/// Walk the test clock past the spin (~0.5 s of 80 ms steps) and park after
+/// each step, which is what lets the timed landing finish.
+fn finish_spin(cx: &mut VisualTestContext) {
+    for _ in 0..20 {
+        cx.background_executor
+            .advance_clock(std::time::Duration::from_millis(100));
+        cx.run_until_parked();
+    }
 }
 
 /// The status line, where the draw reports itself.
@@ -119,6 +132,83 @@ fn a_bare_draw_offers_the_whole_vault(cx: &mut TestAppContext) {
         receipt.contains("4 candidates"),
         "the bare draw's pool is the whole vault: {receipt}"
     );
+}
+
+#[gpui::test]
+fn the_spin_cycles_the_pool_before_the_pick_lands(cx: &mut TestAppContext) {
+    let (_dir, window) = hooked_vault(cx);
+    seed(&window, 777, cx);
+    let vcx = &mut VisualTestContext::from_window(window.into(), cx);
+
+    // The same keystrokes `command_line` makes, without the park: the spin is
+    // the point, so the note must still be unopened while the names cycle. One
+    // step of the test clock starts the task and lets the first names show.
+    vcx.simulate_keystrokes("escape :");
+    vcx.simulate_input("random tag:hook");
+    vcx.simulate_keystrokes("enter");
+    vcx.simulate_keystrokes("escape");
+    // Tick, do not park: parking runs the timers to the end, and the spin's
+    // whole point is the half second before the pick lands.
+    vcx.background_executor
+        .advance_clock(std::time::Duration::from_millis(100));
+    vcx.background_executor
+        .dispatcher()
+        .as_test()
+        .unwrap()
+        .tick(false);
+
+    let (_rows, open) = state(&window, vcx);
+    assert!(open.is_empty(), "the pick has not landed yet");
+    let receipt = say(&window, vcx);
+    assert!(
+        receipt.contains("drawing… hooks/"),
+        "the status line is cycling the pool: {receipt}"
+    );
+
+    // And it is cycling, not freezing: one more step shows a different name.
+    // (A cycle stuck on one name — the pick, say — would pass the assert above.)
+    vcx.background_executor
+        .advance_clock(std::time::Duration::from_millis(100));
+    vcx.background_executor
+        .dispatcher()
+        .as_test()
+        .unwrap()
+        .tick(false);
+    let next = say(&window, vcx);
+    assert_ne!(
+        next, receipt,
+        "the spin moves between candidates: {receipt:?} then {next:?}"
+    );
+
+    cx.run_until_parked();
+    finish_spin(vcx);
+    let (_rows, open) = state(&window, vcx);
+    assert!(
+        open == "hooks/alpha.md" || open == "hooks/church.md",
+        "the spin landed on a drawable hook: {open}"
+    );
+}
+
+#[gpui::test]
+fn a_pool_of_one_skips_the_spin(cx: &mut TestAppContext) {
+    let (_dir, window) = indexed_vault(
+        cx,
+        &[
+            ("hooks/only.md", "---\ntags: hook\n---\n# Only\n"),
+            ("other.md", "# Other\n"),
+        ],
+    );
+    seed(&window, 3, cx);
+    let cx = &mut VisualTestContext::from_window(window.into(), cx);
+
+    cx.simulate_keystrokes("escape :");
+    cx.simulate_input("random tag:hook");
+    cx.simulate_keystrokes("enter");
+    cx.simulate_keystrokes("escape");
+
+    // No park: a pool of one has nothing to cycle, so the pick is already open.
+    let (_rows, open) = state(&window, cx);
+    assert_eq!(open, "hooks/only.md", "one candidate lands at once");
 }
 
 #[gpui::test]

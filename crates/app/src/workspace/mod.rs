@@ -388,6 +388,11 @@ pub(crate) struct Workspace {
     /// startup pass can hold one handle on a background thread while the window
     /// keeps its own.
     db: Option<Arc<Db>>,
+    /// The random draw's spin (roadmap P7.3 M3): the timed task that cycles the
+    /// pool and lands the pick. Held because gpui cancels a dropped `Task` — the
+    /// spin is the answer arriving, and a cancelled one is a draw that never
+    /// lands. A new draw replaces (and so cancels) the spin still running.
+    draw_spin: Option<gpui::Task<()>>,
     /// The vault's shared services: the index handle, the live MCP channel, and
     /// the loops that must run once per vault rather than once per window (see
     /// [`services`]). Kept so the entity lives exactly as long as some window is
@@ -732,6 +737,7 @@ impl Workspace {
             _picker_events: None,
             signature,
             db,
+            draw_spin: None,
             _services: services,
             live_snapshot,
             review,

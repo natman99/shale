@@ -151,6 +151,13 @@ a reason.
 The audit found nothing to remove: no chrome surface animates at all today. The tokens exist
 for the exception, and they are `#[allow(dead_code)]` until a toast uses one.
 
+**Amended 2026-12-07 (P7.3 M3): the random draw's spin is the second exception.** `:random`
+cycles candidate names through the status line for ~0.5 s (`MOTION_DRAW_STEP` ×
+`MOTION_DRAW_STEPS` in `style.rs`) before the pick lands. The reason, in the token's own
+terms: the ask is explicit, the motion is the answer arriving rather than decoration, and
+what it cycles is the real candidate pool — the brainstorm ruled it *fun*, and the user
+ruled it in. It never runs unasked and never interrupts; a pool of one skips it.
+
 ## 8. Glyphs and icons — ruled policy
 
 **✅** Shale is a text-first app and stays one, with one named exception class.

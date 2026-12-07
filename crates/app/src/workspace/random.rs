@@ -8,8 +8,9 @@
 //!
 //! The rulings it ships on (Q1–Q4, 2026-12-07): a bare `:random` draws from every
 //! note in the vault and the receipt says so; the draw is an ordinary `open_note`,
-//! so the jump chain and the steal rule treat it like any other opening; the pick
-//! lands immediately (the spin is M3, not here).
+//! so the jump chain and the steal rule treat it like any other opening; and the
+//! pick arrives through the spin (M3) — the pool cycling the status line for ~0.5 s,
+//! the second chrome motion token, ruled into `design-language.md` §7.
 
 use gpui::{Context, Window};
 use shale_core::random::Candidate;
@@ -127,9 +128,44 @@ impl Workspace {
 
         // The pick opens like any other opening: the pane with the keyboard, the
         // jump chain fed, the steal rule honored. The draw chose *which*; everything
-        // else is the ordinary door.
-        self.open_note(&draw.picked, cx);
+        // else is the ordinary door. The spin (M3, Q4) runs first: the pool cycles
+        // through the status line for ~0.5 s before the pick lands, and a pool of
+        // one has nothing to cycle.
+        let receipt = Self::draw_receipt(&draw);
+        let pool_names: Vec<String> = candidates.iter().map(|c| rel_text(&c.path)).collect();
+        if pool_names.len() < 2 {
+            self.open_note(&draw.picked, cx);
+            self.say(receipt, cx);
+            return;
+        }
+        // The cycle walks the pool from a spun-off offset: what flashes past is
+        // the real candidate list, in its real order, starting somewhere the
+        // draw's own generator chose.
+        let offset = rng.die(pool_names.len() as u32) as usize - 1;
+        let cycle: Vec<String> = (0..crate::style::MOTION_DRAW_STEPS)
+            .map(|i| pool_names[(offset + i) % pool_names.len()].clone())
+            .collect();
+        let picked = draw.picked;
+        let entity = cx.entity().clone();
+        let spin = cx.spawn(async move |_, cx| {
+            for name in cycle {
+                entity.update(cx, |ws, cx| ws.say(format!("drawing… {name}"), cx));
+                cx.background_executor()
+                    .timer(crate::style::MOTION_DRAW_STEP)
+                    .await;
+            }
+            entity.update(cx, |ws, cx| {
+                ws.open_note(&picked, cx);
+                ws.say(receipt, cx);
+            });
+        });
+        // Holding the task is what keeps the spin alive; dropping it cancels.
+        self.draw_spin = Some(spin);
+    }
 
+    /// The receipt: what was drawn, how big the pool was, and what the weights
+    /// did — the counts EDGE-R1 and EDGE-R2 promise are visible.
+    fn draw_receipt(draw: &shale_core::random::Draw) -> String {
         let mut receipt = format!("{} — {} candidates", rel_text(&draw.picked), draw.pool);
         if !draw.weightless.is_empty() {
             receipt.push_str(&format!(", {} without a number", draw.weightless.len()));
@@ -137,6 +173,6 @@ impl Workspace {
         if draw.excluded > 0 {
             receipt.push_str(&format!(", {} excluded", draw.excluded));
         }
-        self.say(receipt, cx);
+        receipt
     }
 }

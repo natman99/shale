@@ -168,6 +168,17 @@ pub(crate) const MOTION_FAST: std::time::Duration = std::time::Duration::from_mi
 #[allow(dead_code)]
 pub(crate) const MOTION_SLOW: std::time::Duration = std::time::Duration::from_millis(240);
 
+/// The random draw's spin (`:random`, roadmap P7.3 M3): [`MOTION_DRAW_STEPS`]
+/// steps of this long, then the pick lands. The first chrome motion besides
+/// toasts, ruled 2026-12-07 (the user took the plan's Q4 recommendation): it
+/// only ever runs on an explicit ask, it never interrupts, and what it cycles
+/// is the pool the draw actually had — the motion is the answer arriving, not
+/// decoration. See `design-language.md` §7.
+pub(crate) const MOTION_DRAW_STEP: std::time::Duration = std::time::Duration::from_millis(80);
+
+/// How many candidate names the spin shows before landing (~0.5 s total).
+pub(crate) const MOTION_DRAW_STEPS: usize = 6;
+
 /// The chrome's text sizes, as rem steps.
 ///
 /// The note's type scale lives with the note: a base size from the config, a
