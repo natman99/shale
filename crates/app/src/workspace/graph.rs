@@ -1551,6 +1551,11 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // `space g` is a jump like any other door (2026-12-07): the note being left
+        // goes on the chain, so `ctrl-o` from the graph walks back to it. Recorded
+        // here, at the gesture, not inside `open_graph` — which `step_jump` also
+        // calls when the graph *is* the jump's destination.
+        self.record_place(None, cx);
         self.open_graph(cx);
         self.focus_active_tab(window, cx);
     }

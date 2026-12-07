@@ -7,11 +7,13 @@
 //!
 //! What counts as a jump today is **leaving one place for another**: following a
 //! wiki-link, choosing a quick-open or vault-search row, opening a row in the
-//! tree, or `:e`. The position remembered is the cursor's byte offset in the note
-//! being left, so coming back lands the user on the line they were reading rather
-//! than at the top of the note. A place is a note **or the graph tab** (roadmap
-//! P3.4): a click on a node opens a note, and `ctrl-o` walks back to the graph, which
-//! is why [`Jump::path`] is optional. Jumps *within* one note (`gg`, `G`, a `/` search
+//! tree, `:e`, or — since 2026-12-07 — the gestures that move the frame by hand:
+//! a tab click, `gt`/`gT`, `ctrl-t`, `space g`, a pane move. The position
+//! remembered is the cursor's byte offset in the note being left, so coming back
+//! lands the user on the line they were reading rather than at the top of the
+//! note. A place is a note **or the graph tab** (roadmap P3.4): a click on a node
+//! opens a note, and `ctrl-o` walks back to the graph, which is why
+//! [`Jump::path`] is optional. Jumps *within* one note (`gg`, `G`, a `/` search
 //! that moves a long way) are the follow-up recorded in PROJECT.md: same chain, a
 //! different unit, and the note would not have to be re-read at all.
 
@@ -286,6 +288,29 @@ impl Workspace {
         });
     }
 
+    /// Record leaving the seat for a **gesture** that moves the frame: a tab click,
+    /// `gt`/`gT`, `ctrl-t` into a blank tab, `space g` into the graph, a pane move
+    /// (user ruling, 2026-12-07). The chain models where attention has been, and a
+    /// tab switch leaves one place for another exactly as a link-follow does — the
+    /// gestures went unrecorded only because the hook sat on the open path.
+    /// `going_to` is the note the frame is about to show, `None` for the graph or a
+    /// blank tab; moving to a tab that shows the same note is no jump, the same
+    /// dedup as [`Workspace::record_jump`], and a blank seat has no place to leave.
+    ///
+    /// The call belongs at the **gesture site**, never inside `show_tab`/`steal_tab`:
+    /// `step_jump`'s landing, `load_target`'s already-open path (it records first),
+    /// and the Q1 counter-tab materialisation (ruling I: the keyboard stays where the
+    /// reader was) all run that plumbing without moving attention.
+    pub(super) fn record_place(&mut self, going_to: Option<&Path>, cx: &mut Context<Self>) {
+        let Some(leaving) = self.seat_jump(cx) else {
+            return;
+        };
+        if leaving.path.as_deref() == going_to {
+            return;
+        }
+        self.jumps.record(leaving);
+    }
+
     /// One step of the chain, in either direction.
     fn step_jump(&mut self, forward: bool, cx: &mut Context<Self>) {
         // There does not have to be a note on screen. Deleting the open note clears
@@ -315,10 +340,17 @@ impl Workspace {
         // remembers *places*, and since a jump out of unsaved work leaves that note on
         // the bar (see [`Workspace::load_target`]), `ctrl-o` back arrives at a note the
         // window never let go of; loading it again would put one note on the bar twice.
+        // And since 2026-12-07 it is found **where it stands**: when another pane holds
+        // the tab, the jump lands on that pane rather than stealing the tab across the
+        // window (user ruling, scoped to jumps — opens by name keep the 2026-11-05
+        // steal, so `:e` and a link-follow still bring the note to where the reader is).
         if let Some((pix, tix)) = self.tab_for_path_anywhere(&path) {
             if pix != self.active_pane {
-                self.steal_tab(pix, tix, cx);
-            } else if tix != self.pane().active {
+                self.active_pane = pix;
+                self.hover_stale = true;
+                self.focus_stale = true;
+            }
+            if tix != self.pane().active {
                 self.show_tab(tix, cx);
             }
             if let Some(editor) = self.editor().cloned() {

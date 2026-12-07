@@ -345,7 +345,9 @@ fn the_graph_is_a_stop_on_the_jump_chain(cx: &mut TestAppContext) {
         window
             .update(&mut cx, |ws, _window, _cx| ws.jump_lens())
             .unwrap(),
-        (0, 1),
+        // `space g` left a.md on the chain too (2026-12-07): the gestures that
+        // move the frame are jumps, so a.md waits behind the graph.
+        (1, 1),
         "and the note went onto the forward half, where `ctrl-i` reads it"
     );
 

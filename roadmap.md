@@ -1029,7 +1029,10 @@ so Phase 2 is closed on its own terms** (only the P2.6/7/8 addendum remains).
   And opening a note another pane already shows **steals the tab** into the pane with the
   keyboard — whole, because the tab owns its editor, so the cursor, folds, view and undo
   history travel (ruled 2026-11-05, replacing "found, and the keyboard goes there" with
-  "found, and brought here"). The pane it left keeps a blank tab rather than closing; the
+  "found, and brought here"). *(Then vs now, 2026-12-07: **jumps are the exception** —
+  `ctrl-o`/`ctrl-i` land on the pane that holds the note rather than stealing the tab;
+  the user reopened the question and scoped the reversal to the chain. Opens by name —
+  link-follows, `:e`, quick-open, tree rows — keep the steal.)* The pane it left keeps a blank tab rather than closing; the
   graph tab is the exception, still one per window and focused where it is, because a
   restore must not relocate it. Tab-to-pane movement is therefore covered; the open item
   below is about moving **panes**.

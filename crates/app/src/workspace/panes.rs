@@ -413,6 +413,9 @@ impl Workspace {
         if self.active_pane == pix {
             return;
         }
+        // A pane click moves attention between places, so it is a jump (2026-12-07).
+        let going_to = self.panes[pix].active_tab().path().map(|p| p.to_path_buf());
+        self.record_place(going_to.as_deref(), cx);
         self.active_pane = pix;
         self.focus_stale = true;
         cx.notify();
@@ -467,6 +470,10 @@ impl Workspace {
             }
         }
         let Some((ix, _)) = best else { return false };
+        // The move is a jump (2026-12-07): the note the keyboard leaves goes on the
+        // chain, so `ctrl-o` walks back across a `ctrl-w` tour.
+        let going_to = self.panes[ix].active_tab().path().map(|p| p.to_path_buf());
+        self.record_place(going_to.as_deref(), cx);
         self.active_pane = ix;
         self.hover_stale = true;
         self.focus_active_tab(window, cx);

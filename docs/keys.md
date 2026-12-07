@@ -41,7 +41,7 @@ authority on ids and `:` spellings.
 | `ctrl-n` | new note: the name is asked for, prefilled with one the folder does not have |
 | `ctrl-shift-n` | new folder |
 | `ctrl-t` | new blank tab (`:tabnew` puts the note in hand on a second tab) |
-| `ctrl-o` / `ctrl-i` | jump back / forward through the notes you came from |
+| `ctrl-o` / `ctrl-i` | jump back / forward through the notes you came from — tab switches, pane moves, `ctrl-t` and `space g` count as jumps too |
 | mouse back / forward button | the same jump list, browser-style (quiet while a picker or prompt holds the keyboard) |
 | `ctrl-s` | save (`:w`) |
 | `ctrl-q` | quit every window (`:qall`) |

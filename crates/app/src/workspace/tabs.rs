@@ -513,7 +513,8 @@ impl Workspace {
 
     /// Move the tab on screen by `by`, wrapping at the ends: a tab bar is usually a
     /// handful of tabs, and wrapping beats counting them. `gt`/`gT` and
-    /// `:tabnext`/`:tabprev` all come here.
+    /// `:tabnext`/`:tabprev` all come here. The move is a jump (2026-12-07): the
+    /// place being left goes on the chain.
     pub(super) fn select_tab(&mut self, by: isize, cx: &mut Context<Self>) {
         if self.pane().tabs.len() < 2 {
             self.say("only one tab", cx);
@@ -522,6 +523,8 @@ impl Workspace {
         }
         let next =
             (self.pane().active as isize + by).rem_euclid(self.pane().tabs.len() as isize) as usize;
+        let going_to = self.pane().tabs[next].path().map(|p| p.to_path_buf());
+        self.record_place(going_to.as_deref(), cx);
         self.show_tab(next, cx);
     }
 
@@ -604,9 +607,11 @@ impl Workspace {
     /// Move a tab from another pane into the pane with the keyboard, whole.
     ///
     /// The tab owns its editor, so the cursor, the folds, the view and the undo history
-    /// travel with it: this is a move, not a re-open. It is what opening a note another
-    /// pane already shows does now (the user's ruling) — the note comes to where the
-    /// user is standing instead of dragging the keyboard across the window.
+    /// travel with it: this is a move, not a re-open. It is what **opening** a note
+    /// another pane already shows does (the user's ruling of 2026-11-05) — the note
+    /// comes to where the user is standing instead of dragging the keyboard across the
+    /// window. Jumps are the exception since 2026-12-07: `ctrl-o`/`ctrl-i` land on the
+    /// pane that holds the note rather than stealing the tab (see `step_jump`).
     ///
     /// The pane the tab came from is left with a blank tab, not with nothing: a pane is
     /// never empty, and a pane closing because a note was opened somewhere else is a
@@ -723,6 +728,9 @@ impl Workspace {
     /// kind of note: it is the same `path: None` tab the last `:tabclose` leaves
     /// behind.
     pub(super) fn tab_blank(&mut self, _: &TabBlank, window: &mut Window, cx: &mut Context<Self>) {
+        // Leaving a note for a blank tab is a jump (2026-12-07): `ctrl-o` from the
+        // blank tab walks back to the note the reader was just in.
+        self.record_place(None, cx);
         self.add_tab(cx);
         self.say(format!("{} tabs", self.pane().tabs.len()), cx);
         self.focus_active_tab(window, cx);
@@ -825,11 +833,14 @@ impl Workspace {
     }
 
     /// The tab bar's own click: point at a tab and it is the note on screen, and the
-    /// keyboard goes with it.
+    /// keyboard goes with it. The click is a jump (2026-12-07): the place being left
+    /// goes on the chain, so `ctrl-o` walks back over the tab tour.
     pub(super) fn click_tab(&mut self, id: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(index) = self.tab_for_id(id) else {
             return;
         };
+        let going_to = self.pane().tabs[index].path().map(|p| p.to_path_buf());
+        self.record_place(going_to.as_deref(), cx);
         self.show_tab(index, cx);
         let handle = self.active_focus(cx);
         window.focus(&handle, cx);

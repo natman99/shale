@@ -676,3 +676,134 @@ fn a_heading_with_a_block_id_still_answers_its_name(cx: &mut TestAppContext) {
         "the heading the id sits on is still the heading the link names"
     );
 }
+
+// The 2026-12-07 ruling: the gestures that move the frame by hand — a tab walk,
+// a pane move, `ctrl-t`, `space g` — leave their place on the chain too. The
+// chain models where attention has been, and the old gap read as `ctrl-o`
+// teleporting inside the note already on screen.
+
+/// `gt` is a jump: `ctrl-o` walks back over the tab switch instead of popping
+/// to the note the reader is standing in.
+#[gpui::test]
+fn a_tab_walk_is_a_jump(cx: &mut TestAppContext) {
+    let (_dir, window, mut cx) = two_notes(cx);
+    // A second tab first: a link-follow loads into the tab in hand, so without
+    // `:tabnew` there would be one tab and no walk to make.
+    cx.simulate_keystrokes(": t a b n e w enter");
+    cx.simulate_keystrokes("g x");
+    assert_eq!(
+        active(&window, &mut cx),
+        "b.md",
+        "the link opened b in the tab in hand"
+    );
+    cx.simulate_keystrokes("g t");
+    assert_eq!(active(&window, &mut cx), "a.md", "gt wrapped to the a tab");
+    cx.simulate_keystrokes("ctrl-o");
+    assert_eq!(
+        active(&window, &mut cx),
+        "b.md",
+        "ctrl-o walked back over the tab switch, not into a stale byte of a.md"
+    );
+}
+
+/// A pane move records, and the jump back **lands on the pane that holds the
+/// note** — the tab does not travel (user ruling, scoped to jumps; opens by
+/// name keep the 2026-11-05 steal, pinned in `tests/panes.rs`).
+#[gpui::test]
+fn a_pane_move_is_a_jump_and_lands_where_the_note_stands(cx: &mut TestAppContext) {
+    let (_dir, window, mut cx) = two_notes(cx);
+    cx.simulate_keystrokes("ctrl-w v");
+    window
+        .update(&mut cx, |ws, _window, cx| {
+            ws.open_note(&PathBuf::from("b.md"), cx)
+        })
+        .unwrap();
+    assert_eq!(
+        window
+            .update(&mut cx, |ws, _w, _cx| ws.active_pane_ix())
+            .unwrap(),
+        1,
+        "the split pane holds the keyboard and b.md"
+    );
+    cx.simulate_keystrokes("ctrl-w h");
+    assert_eq!(
+        active(&window, &mut cx),
+        "a.md",
+        "the pane move landed on a"
+    );
+    cx.simulate_keystrokes("ctrl-o");
+    assert_eq!(active(&window, &mut cx), "b.md", "ctrl-o walked back to b");
+    assert_eq!(
+        window
+            .update(&mut cx, |ws, _w, _cx| ws.active_pane_ix())
+            .unwrap(),
+        1,
+        "the jump landed on the pane that holds b, it did not drag b here"
+    );
+    let pane0 = window
+        .update(&mut cx, |ws, _w, cx| ws.pane_tab_paths(0, cx))
+        .unwrap();
+    let pane1 = window
+        .update(&mut cx, |ws, _w, cx| ws.pane_tab_paths(1, cx))
+        .unwrap();
+    assert_eq!(
+        (pane0.len(), pane1.len()),
+        (1, 1),
+        "each pane still holds exactly the tab it held: {pane0:?} / {pane1:?}"
+    );
+}
+
+/// Leaving a note for a blank tab is a jump: `ctrl-o` from the front door walks
+/// back to the note the reader was just in, cursor where they left it.
+#[gpui::test]
+fn a_blank_tab_walks_back_to_the_note(cx: &mut TestAppContext) {
+    let (_dir, window, mut cx) = two_notes(cx);
+    cx.simulate_keystrokes("ctrl-t");
+    assert_eq!(active(&window, &mut cx), "", "the blank tab holds no note");
+    cx.simulate_keystrokes("ctrl-o");
+    assert_eq!(active(&window, &mut cx), "a.md");
+    assert_eq!(
+        cursor(&window, &mut cx),
+        LINK,
+        "and it lands on the byte the reader left"
+    );
+}
+
+/// `space g` is a door like any other: the note it leaves goes on the chain, so
+/// `ctrl-o` from the graph walks back to it.
+#[gpui::test]
+fn the_graph_door_records_the_note_it_leaves(cx: &mut TestAppContext) {
+    let (_dir, window, mut cx) = two_notes(cx);
+    cx.simulate_keystrokes("space g");
+    cx.simulate_keystrokes("ctrl-o");
+    assert_eq!(
+        active(&window, &mut cx),
+        "a.md",
+        "ctrl-o walked back from the graph to the note it left"
+    );
+    assert_eq!(cursor(&window, &mut cx), LINK, "at the byte it left");
+}
+
+/// The dedup: two tabs on one note, and walking between them is not a jump —
+/// the chain of the same note over and over is the noise the dedup exists to
+/// keep out (`:tabnew` opens the same note in a second tab, P4.17).
+#[gpui::test]
+fn two_tabs_on_one_note_do_not_fill_the_chain(cx: &mut TestAppContext) {
+    let (_dir, window, mut cx) = two_notes(cx);
+    let before = lens(&window, &mut cx);
+    cx.simulate_keystrokes(": t a b n e w enter");
+    assert_eq!(
+        window
+            .update(&mut cx, |ws, _w, cx| ws.pane_tab_paths(0, cx))
+            .unwrap()
+            .len(),
+        2,
+        "tabnew put the same note on the bar twice"
+    );
+    cx.simulate_keystrokes("g t");
+    assert_eq!(
+        lens(&window, &mut cx),
+        before,
+        "walking to it recorded nothing"
+    );
+}

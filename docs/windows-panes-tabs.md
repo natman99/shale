@@ -92,7 +92,10 @@ sits on the tab it belongs to.
 keyboard, whole: the tab owns its editor, so the caret, folds, view and undo history
 travel with it. The pane it left gets a blank tab rather than closing. (Ruled 2026-11-05:
 "found, and brought here" replaces "found, and the keyboard goes there".) The graph tab
-is exempt, because there is one per window and it stays where it is.
+is exempt, because there is one per window and it stays where it is. **Jumps are the
+exception (ruled 2026-12-07):** `ctrl-o`/`ctrl-i` land on the pane that holds the note
+rather than stealing the tab across the window — the chain remembers places, and a jump
+should go where the place is, not move it.
 
 **A jump never reads a note over unsaved work.** Following a link, a `:blocks` row, a
 search hit, a tree click or `ctrl-o` puts the note it arrived at in the tab on screen —
