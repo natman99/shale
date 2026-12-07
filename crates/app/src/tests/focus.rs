@@ -304,6 +304,39 @@ fn section_scope_lights_the_whole_section(cx: &mut TestAppContext) {
     );
 }
 
+/// The frame follows the caret **walking** down, one `j` at a time: every step
+/// must leave the caret on screen. The user's complaint (2026-12-07) was that the
+/// follow stops one row too soon — the caret ends up one row below the bottom
+/// edge, at every window size. The jump pair below never caught it because a
+/// jump scrolls a long way and lands the caret wherever the minimum puts it;
+/// walking tests the edge case where the caret steps exactly one row past the
+/// last visible one.
+#[gpui::test]
+fn walking_down_keeps_the_caret_on_screen(cx: &mut TestAppContext) {
+    let (_dir, window) = window_with(cx, &long_note());
+    let cx = &mut VisualTestContext::from_window(window.into(), cx);
+    for _ in 0..2 {
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+    }
+    // Walk well past the bottom edge of the headless window's viewport.
+    for step in 0..60 {
+        cx.simulate_keystrokes("j");
+        for _ in 0..2 {
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+        }
+        let row = window
+            .update(cx, |ws, _window, cx| ws.cursor_position(cx).0)
+            .unwrap();
+        let visible = window
+            .update(cx, |ws, _window, cx| ws.cursor_line_is_visible(cx))
+            .unwrap();
+        assert!(
+            visible,
+            "the caret walked to line {row} (step {step}) and fell off the frame"
+        );
+    }
+}
+
 /// Typewriter scroll is the part a reader feels rather than sees: after a jump to
 /// the middle of a long note, the caret is in the middle of the window, so there
 /// is still note below it. Plain scroll-into-view would put the caret at the

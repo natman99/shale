@@ -780,10 +780,17 @@ impl Render for MarkdownEditor {
                     .text_color(rgb(self.palette.fg))
                     .on_mouse_down(MouseButton::Left, cx.listener(Self::on_click))
                     // Watches the scroller's box from inside the paint and asks for the
-                    // frame the wrap needs when it moves. Takes no space.
-                    .child(crate::editor::reflow::ScrollerWatch::new(
-                        cx.entity().clone(),
-                    ))
+                    // frame the wrap needs when it moves. Takes no space. It rides
+                    // **after** the display lines, not before them: gpui's
+                    // `ScrollHandle::child_bounds` is one entry per direct child in
+                    // layout order, and `scroll_to_item`/`bounds_for_item` index that
+                    // array by display line. A first child shifts every line's entry by
+                    // one, and the caret-follow then "scrolls" to the row *above* the
+                    // caret — which is why walking down left the caret one row off
+                    // screen at every window size (user report, 2026-12-07; the watch
+                    // landed in `cbc2c51`). The box it watches is recorded by the
+                    // scroller div itself before any child paints, so last-child reads
+                    // it exactly as first-child did.
                     .children(display_lines.iter().enumerate().map(|(index, dl)| {
                         let table = plans.get(dl.row).cloned().flatten();
                         // The picture this row is drawn as, if live preview chose
@@ -1134,7 +1141,13 @@ impl Render for MarkdownEditor {
                                 .child(line)
                                 .children(after)
                         }
-                    })),
+                    }))
+                    // The watcher, last — see the comment above the display lines: a
+                    // child before them would shift gpui's `child_bounds` index space
+                    // and break every `scroll_to_item` by one row.
+                    .child(crate::editor::reflow::ScrollerWatch::new(
+                        cx.entity().clone(),
+                    )),
             )
     }
 }
