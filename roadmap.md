@@ -2615,6 +2615,9 @@ token-pushing, no range/LOS math.
   affordance, identity-based tests). Scene cards and the GM screen's per-session lists are
   the same query embedded, not features. **Gates: P4.3 (queries), P4.3b (headings index,
   for section grouping), P4.9 (the `for:` override); the GM cockpit is P3.7.**
+  **Plan written 2026-12-06: `chips-plan.md`** — the `relative:` half shipped with P4.3 M5;
+  what is left is the two callout kinds, and the plan's rulings A–J, edge ledger and
+  milestones M1–M4 are that. **Started.**
 - **P7.11 The roll-cue badge** — closed 2026-11-27, shipped same day. A `!r` line the
   caret is not on hides its marker and wears a die pill in the room it left: the live-preview
   hidden-marker pass and the picture's room mechanism, no new machinery. Ruled with the
