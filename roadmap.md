@@ -158,6 +158,28 @@ combat log as a table** and **P7.3 random generators** from the audit read above
 `:callout` / `:table` / `:props`-writes-frontmatter verbs, P3.2's move/exchange/rotate,
 and the still-unnumbered split round.)*
 
+**What is being built next (refreshed 2026-12-07).** The paragraphs above are kept as the
+reads they were. Since the P7.10 close: three follow-up rounds shipped. **Chips
+follow-ups** — right-click winds a counter back (superseding ruling B's no-decrement
+ruling, marked then-vs-now in `chips-plan.md`), the hand cursor appears over the chip
+bands wherever a click acts, and a cue copies its **body** with the title as fallback
+(ruling G′), so a song link parked in a cue reaches the clipboard. **The caret-follow
+fix** — `ScrollerWatch` sat first among the scroller's children and gpui's
+`child_bounds` is indexed by child order, so every caret-follow scroll addressed the row
+*above* the caret; the watch moved last and the trap is documented in `render.rs`.
+**P3.2d** — the jump chain now records the gestures that move the frame (tab walks,
+blank tabs, the graph door, pane moves) and jump landings focus the holding pane instead
+of stealing the tab (the scoped exception to the 2026-11-05 ruling, item under P3.2).
+What is open and unblocked is unchanged from the audit read: **P7.8 combat log as a
+table**, **P7.3 random generators**, the **`:callout` / `:table` / `:props` verbs**
+(their 2026-11-13 ruling text lives only as the one-line entry at `todo.md:15` — thin,
+but the shape is stated: insert at the cursor, frontmatter at the note head), and
+**P3.2's move/exchange/rotate + `:pin`**. The **split round is still owed and still
+unnumbered** — re-measured 2026-12-07: `db/index.rs` 3615, `editor/mod.rs` 2952 (grown
+past the 2869 the audit read carried by the chips rounds), `graph/mod.rs` 1838,
+`transclude.rs` 1484, `vault.rs` 1419; `editor/render.rs` now reads 1198 and
+`graph/render.rs` 1026, under the 1500 the audit read listed.
+
 P4.0 closed on 2026-11-08 (the hover card was its last owed item; `![[query-name]]` waits
 on P4.3 and block refs on P4.9). **P4.3a's indexing half is closed:** M1 (the parser, the
 `props` table, `:props`) and M2 (the projections — `tags`, `aliases`, and `edges` finally
@@ -1055,6 +1077,18 @@ so Phase 2 is closed on its own terms** (only the P2.6/7/8 addendum remains).
   file refuses out loud — the command line does not clone or move a note by accident;
   moving is `:rename`, which rewrites links (ruled 2026-11-05).
   **Still open for P3.2:** move/exchange/rotate (`H/J/K/L`, `x/X`, `r`) and `:pin`.
+- **P3.2d The jump chain learns the gestures — closed 2026-12-07** (user ask: tab/pane
+  focus changes felt invisible to `ctrl-o`). The chain had recorded only app-driven
+  navigation — link follows, `:e`, quick-open, tree rows — so a tab tour left the chain
+  stale. `record_place` puts the seat being left (note + cursor byte) on the chain at the
+  **gesture site**: tab click, `gt`/`gT`/`:tabnext`/`:tabprev`, `ctrl-t` into a blank tab,
+  `space g` into the graph, pane moves and pane clicks. Never inside `show_tab`/`steal_tab`
+  — the jump landing, `load_target`'s already-open path and the chip-tick tab
+  materialisation run that plumbing without moving attention. Same-note dedup as
+  `record_jump`; a blank seat records nothing. And jump landings stop stealing the tab —
+  the scoped exception to the 2026-11-05 ruling above, per the user's ruling of
+  2026-12-07. Five app tests; the graph chain test's lens moves to `(1,1)` because
+  `space g` now records the note it left.
 - **P3.3 Graph M1a — start immediately, in parallel with P0/P1.** No
   dependencies: `crates/core/src/graph/{index,sim,quadtree,filter}.rs` +
   petgraph. See `graph-view-plan.md` Tasks 1–4.
