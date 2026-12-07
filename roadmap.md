@@ -119,7 +119,40 @@ audit: the initiative tracker** (`]t`/`[t`, `:damage`, `:heal`, `:condition`, `:
 `:inspect`), which the dice work had unblocked. **Closed later the same day as
 P7.4:** P7.2 inline dice (`:roll` / `:reroll`, the write-back annotation, the `rolls`
 table at schema v7) and P7.9 — which the audit found **already shipped** as P4.15's
-M2/M3 chip and never marked, a mirror orphan now on the record.
+M2/M3 chip and never marked, a mirror orphan now on the record. *(Then vs now,
+2026-12-06: P7.1 did **not** close the same day as P7.4 — the tracker landed
+2026-12-01 (`e0c98e1` / `868356d` / `28ceaea`); the sentence was amended into this
+paragraph on that date without moving its header.)*
+
+**What is being built next (refreshed 2026-12-06).** The paragraph above is kept as the
+read it was. Since it was written: a **Windows packaging round on 2026-11-30** — the
+Start Menu entry built and installed on Windows (`9b52524`), the session file spelling
+every path with `/` so what Windows wrote reads back (`1d4a98b`), the vault claim naming
+its machine and clearing its own label (`3df0cc2`, `53463dd`), the MCP tool list
+announcing itself when a window opens or closes (`9dda229`) and a missing note saying
+what is missing (`e157199`), and a note re-flowing the frame a panel moves its column
+(`030b1c1`, `cbc2c51`) — and **P7.1 closed 2026-12-01**: the initiative tracker, the
+table-as-state model in core, the mode's keys/verbs/paint, and the `:sort` ruled during
+landing, with the emptied-cell caret fix (`bd12fc6`) riding along; the full record is
+under the item below.
+
+**The 2026-12-06 audit read.** What is genuinely open and unblocked, each checked
+against the tree: **P7.10 cue + counter chips** — every gate it names has since closed
+(P4.3 and P4.3b 2026-11-10, P4.9 2026-11-11), the `relative:` half already shipped with
+the query machinery, and no `cue`/`counter` callout kind exists in `mdstyle` yet;
+**P7.8 combat log as a table** — convention plus saved queries, no mode, the table model
+and registry shipped; **P7.3 random generators** — its chain (P4.3 → P4.9 → P4.15) is
+fully closed; and the **`:callout` / `:table` / `:props`-writes-frontmatter verbs**
+ruled 2026-11-13 and never built (`ex.rs` has no `callout` or `table` word; the `:props`
+that exists only jumps to the properties view). Beside them: P3.2's move/exchange/rotate
+and the P2.6/P2.7/P2.8 addendum remainder, all three verified absent from the tree. The
+**split round is still owed and still unnumbered** — re-measured 2026-12-06:
+`db/index.rs` 3615, `editor/mod.rs` 2869, `graph/mod.rs` 1838, `render.rs` 1500,
+`transclude.rs` 1484, `vault.rs` 1419. Still blocked, not ready: **canvas C3 (P6.10)**
+waits on C1, which has never been built; **P7.6 secret blocks** waits on P4.8's
+provenance filter; and **P6.14**'s first real launch needs a real Windows machine — wine
+proves the logic, never the screen. The pick for the next round is **P7.10**, with the
+ex verbs as the same-round small win.
 
 P4.0 closed on 2026-11-08 (the hover card was its last owed item; `![[query-name]]` waits
 on P4.3 and block refs on P4.9). **P4.3a's indexing half is closed:** M1 (the parser, the
@@ -2597,6 +2630,9 @@ item buildable today** (table model + command registry are shipped); its *querie
 on P4.3/P4.3a. P7.9's grammar worry dissolved: the grammar shipped with P4.15 M1, and
 P7.9 itself closed as shipped-by-P4.15 on 2026-11-27. **P7.10 waits on P4.3
 + P4.3b**, and P4.3b is deliberately sequenced after P4.3a rather than folded into it.
+*(Then vs now, 2026-12-06: both gates closed 2026-11-10 — P7.10 is unblocked, and with
+the `relative:` half already shipped with the query machinery it is the cheapest GM item
+left.)*
 
 ---
 
