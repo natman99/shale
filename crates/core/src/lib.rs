@@ -26,6 +26,7 @@ pub mod note_name;
 pub mod pending;
 pub mod query;
 pub mod query_note;
+pub mod random;
 pub mod recent;
 pub mod rename;
 pub mod search;
