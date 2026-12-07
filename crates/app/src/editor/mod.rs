@@ -129,6 +129,22 @@ pub enum EditorEvent {
     /// one line `:yank` gives (chips-plan ruling H), and a refusal ("the counter is
     /// full") is said rather than swallowed.
     ChipSaid(String),
+    /// A counter chip was clicked **on a phantom row** — a picture of another
+    /// note's row (roadmap P7.10 M4, EDGE-C11). The editor cannot splice it: the
+    /// bytes belong to a buffer this view is not holding. The payload names the
+    /// note the row was cut from, the row, and the value's digits as a column
+    /// range within it; the window resolves the note through the registry
+    /// (materialising its tab if there is none — the same rule a dirty embed
+    /// rides), re-checks the digits there, and splices. The receipt comes back
+    /// as `ChipSaid` from that editor.
+    ChipTick {
+        path: std::path::PathBuf,
+        row: usize,
+        digits: (usize, usize),
+        value: i64,
+        max: i64,
+        title: Option<String>,
+    },
     /// The pointer moved over the note, landing on buffer offset `offset` of
     /// line `line`, at the window position `at`.
     ///
@@ -364,6 +380,11 @@ pub struct MarkdownEditor {
     /// readouts are: by the buffer's change id, keyed by the row end they hang
     /// after. The scan is one pass over the text; the render pass looks rows up.
     gm_cache: Option<(u64, Vec<(usize, crate::line::GmChip)>)>,
+    /// The same scan for the block being edited (roadmap P7.10 M4), keyed by the
+    /// **embedded** buffer's change id. The host's scan and the block's scan are
+    /// two caches because they are two buffers: one note on screen, one under
+    /// the caret, and a change to either must not stale the other.
+    embed_gm_cache: Option<(u64, Vec<(usize, crate::line::GmChip)>)>,
     /// Wiki-link spans in the current buffer text (buffer byte offsets).
     links: Vec<WikiLink>,
     /// The vault the note lives in, which an image embed's target is resolved
@@ -487,7 +508,7 @@ pub struct MarkdownEditor {
     /// line of. Rebuilt every paint, the same way `hit_lines` is: it is the only way
     /// back from a pixel on an embed row to the note that row belongs to (roadmap
     /// P4.0b), and a stale one would answer for a row that is no longer on screen.
-    phantom_hits: Rc<RefCell<Vec<crate::line::phantom::PhantomHit>>>,
+    pub(crate) phantom_hits: Rc<RefCell<Vec<crate::line::phantom::PhantomHit>>>,
     /// Whether the pointer is over a phantom row that opens something. The editor's own
     /// mouse-move handler sets it, and the cursor it draws follows: a row that answers a
     /// click says so before the click, the way every other clickable thing in the app does.
@@ -691,6 +712,7 @@ impl MarkdownEditor {
             quote_cache: None,
             chip_cache: None,
             gm_cache: None,
+            embed_gm_cache: None,
             links: Vec::new(),
             vault: None,
             attachment_folder: shale_core::attachments::attachments_rel(),
@@ -772,6 +794,7 @@ impl MarkdownEditor {
         self.quote_cache = None;
         self.chip_cache = None;
         self.gm_cache = None;
+        self.embed_gm_cache = None;
         // The answer belongs to the program that was on screen, and that program is
         // gone: a query note's table must not be the last thing this view remembers.
         self.answer = None;
@@ -792,6 +815,7 @@ impl MarkdownEditor {
         self.quote_cache = None;
         self.chip_cache = None;
         self.gm_cache = None;
+        self.embed_gm_cache = None;
         // The answer belongs to the program that was on screen, and that program is
         // gone: a query note's table must not be the last thing this view remembers.
         self.answer = None;
@@ -1004,6 +1028,9 @@ impl MarkdownEditor {
             marks: Vec::new(),
             host_slot,
         });
+        // The chip scan belongs to the block being left, not the one arriving:
+        // the cache is keyed by change id, and two untouched buffers share id 0.
+        self.embed_gm_cache = None;
         let start = self.buffer.borrow().line_start(row);
         self.buffer.borrow_mut().set_cursor(start);
         cx.notify();
@@ -1017,6 +1044,7 @@ impl MarkdownEditor {
         let Some(embed) = self.entered.take() else {
             return;
         };
+        self.embed_gm_cache = None;
         let (path, dirty) = (embed.path.clone(), embed.note.dirty.get());
         self.buffer = Rc::clone(&self.note.buffer);
         // The host's view state comes back exactly as it was left: the same wrap

@@ -926,6 +926,86 @@ impl MarkdownEditor {
         self.slot.set_segments(segments);
     }
 
+    /// The cue and counter chips for an embed body's rows (roadmap P7.10 M4),
+    /// keyed by the index of the body row each hangs off.
+    ///
+    /// The scan runs over the joined body — the whole-body rule `paint_body`
+    /// already follows, because a callout that opens on one row and closes on
+    /// another is invisible to a per-row scan. The third element of each tuple
+    /// is the value's digits as a column range within that body row: the edit
+    /// lands in the **source note's** buffer, where the row's byte offset is
+    /// `line_start(origin.row)` and the columns carry over unchanged.
+    fn body_chips(texts: &[String]) -> Vec<(usize, crate::line::GmChip, (usize, usize))> {
+        let joined: String = texts.iter().map(|line| format!("{line}\n")).collect();
+        // Where each body row starts in the joined text, so a chip's byte range
+        // can be stated in row-and-column terms instead.
+        let mut starts = Vec::with_capacity(texts.len());
+        let mut at = 0usize;
+        for line in texts {
+            starts.push(at);
+            at += line.len() + 1;
+        }
+        let row_of = |byte: usize| -> usize {
+            match starts.binary_search(&byte) {
+                Ok(row) => row,
+                Err(row) => row.saturating_sub(1),
+            }
+        };
+        let mut out: Vec<(usize, crate::line::GmChip, (usize, usize))> =
+            shale_core::chips::cues(&joined)
+                .into_iter()
+                .filter(|cue| cue.anchor.is_some())
+                .map(|cue| (row_of(cue.row_end), crate::line::GmChip::Cue(cue), (0, 0)))
+                .collect();
+        for counter in shale_core::chips::counters(&joined) {
+            let row = row_of(counter.row_end);
+            let digits = (
+                counter.value_range.0 - starts[row],
+                counter.value_range.1 - starts[row],
+            );
+            out.push((row, crate::line::GmChip::Counter(counter), digits));
+        }
+        out.sort_by_key(|(row, _, _)| *row);
+        out
+    }
+
+    /// The cue and counter chips of the block being edited, keyed by the buffer
+    /// byte their row ends at — the embedded note scanned whole, because the
+    /// note is under the caret and its byte ranges are the ones the click splices.
+    /// Cached against the embedded buffer's change id like the host's scan.
+    fn embed_gm_chips(&mut self) -> &[(usize, crate::line::GmChip)] {
+        let Some(embed) = self.entered.as_ref() else {
+            return &[];
+        };
+        let id = embed.note.buffer.borrow().change_id();
+        if self
+            .embed_gm_cache
+            .as_ref()
+            .is_some_and(|(cached, _)| *cached != id)
+        {
+            self.embed_gm_cache = None;
+        }
+        if self.embed_gm_cache.is_none() {
+            let text = embed.note.buffer.borrow().text().to_string();
+            let mut chips: Vec<(usize, crate::line::GmChip)> = shale_core::chips::cues(&text)
+                .into_iter()
+                .filter(|cue| cue.anchor.is_some())
+                .map(|cue| (cue.row_end, crate::line::GmChip::Cue(cue)))
+                .collect();
+            chips.extend(
+                shale_core::chips::counters(&text)
+                    .into_iter()
+                    .map(|counter| (counter.row_end, crate::line::GmChip::Counter(counter))),
+            );
+            chips.sort_by_key(|(at, _)| *at);
+            self.embed_gm_cache = Some((id, chips));
+        }
+        self.embed_gm_cache
+            .as_ref()
+            .map(|(_, chips)| chips.as_slice())
+            .unwrap_or_default()
+    }
+
     /// The phantom rows for a run of blocks, in order: a collapsed block's count first
     /// (there is only one line of it), then the lines it would add.
     ///
@@ -949,6 +1029,7 @@ impl MarkdownEditor {
                 out.push(
                     PhantomLine {
                         door_span: None,
+                        gm: None,
                         text: badge.into(),
                         grid: None,
                         char_width,
@@ -1002,6 +1083,29 @@ impl MarkdownEditor {
             };
             let painted = if block.kind == BlockKind::Embed {
                 embeds::paint_body(&texts, &starts, self.block_reveal(block))
+            } else {
+                Vec::new()
+            };
+            // The cue and counter chips for this block's rows (roadmap P7.10 M4).
+            // A view block's rows are pictures of another note, so the scan runs
+            // over the joined body — the same whole-body rule `paint_body` uses,
+            // because a callout that opens on one row and closes on another is
+            // only visible to a scan that sees both — and each chip is keyed to
+            // the body row it hangs off, with the value's digits stated as a
+            // column range within that row. The anchor is derived from the body
+            // slice: a section embed carries its own heading, and a slice that
+            // starts below the heading reads unanchored rather than inventing one
+            // (EDGE-C7, one level down).
+            // An entered block scans its buffer whole — the note is under the
+            // caret, and the ranges are buffer bytes.
+            let body_chips: Vec<(usize, crate::line::GmChip, (usize, usize))> =
+                if block.kind == BlockKind::Embed && !block.entered {
+                    Self::body_chips(&texts)
+                } else {
+                    Vec::new()
+                };
+            let embed_chips: Vec<(usize, crate::line::GmChip)> = if block.entered {
+                self.embed_gm_chips().to_vec()
             } else {
                 Vec::new()
             };
@@ -1086,6 +1190,7 @@ impl MarkdownEditor {
                                 char_width,
                                 &editor,
                                 if first { &line.gutter } else { &[] },
+                                &embed_chips,
                             )
                             .into_any_element(),
                         );
@@ -1096,6 +1201,50 @@ impl MarkdownEditor {
                             // A cell's door answers for its cell; a row that is the
                             // block's whole width keeps its whole band.
                             door_span: line.door_span,
+                            // The session-linked chip for this row (roadmap P7.10 M4,
+                            // EDGE-C11): scanned from the joined body and keyed to this
+                            // row, it rides only the row's last display piece — the way
+                            // the host's own rows put a readout on the row's end. The
+                            // click's payload is addressed to the note this row was cut
+                            // from, because these pixels are a picture of that note's
+                            // row: the digits travel as a column range within the row,
+                            // and the freshness re-check happens there, not here. A row
+                            // with no origin is a picture with nothing to answer for,
+                            // and a cue with no title paints its hint and copies nothing
+                            // (ruling F) — both leave the click to the row's ordinary
+                            // answer.
+                            gm: if last {
+                                body_chips.iter().find(|(row, _, _)| *row == ix).map(
+                                    |(_, chip, digits)| {
+                                        let action = match (&chip, line.origin.as_ref()) {
+                                            (crate::line::GmChip::Cue(cue), _) => cue
+                                                .title
+                                                .clone()
+                                                .map(|title| crate::line::GmAction::Copy { title }),
+                                            (
+                                                crate::line::GmChip::Counter(counter),
+                                                Some(origin),
+                                            ) => Some(crate::line::GmAction::Tick {
+                                                path: origin.path.clone(),
+                                                row: origin.row,
+                                                digits: *digits,
+                                                value: counter.value,
+                                                max: counter.max,
+                                                title: counter.title.clone(),
+                                            }),
+                                            // A counter row with no origin has no note to
+                                            // edit: the bar paints, the click answers nothing.
+                                            (crate::line::GmChip::Counter(_), None) => None,
+                                        };
+                                        crate::line::PhantomChip {
+                                            chip: chip.clone(),
+                                            action,
+                                        }
+                                    },
+                                )
+                            } else {
+                                None
+                            },
                             text: full[lo..hi].to_string().into(),
                             family: self.font_family.clone(),
                             // A heading inside an embedded note is sized like a heading of
@@ -1191,6 +1340,7 @@ impl MarkdownEditor {
         char_width: Pixels,
         editor: &gpui::Entity<MarkdownEditor>,
         gutter: &[GutterMark],
+        embed_chips: &[(usize, crate::line::GmChip)],
     ) -> LineElement {
         let embed = self
             .entered
@@ -1326,10 +1476,16 @@ impl MarkdownEditor {
             // A `!r` in an embedded row is the other note's business; the badge, like
             // the readout chip, belongs to the host's rows.
             roll_badge: None,
-            // Cue and counter chips inside a block are the embedded note's scan, and
-            // the click has to answer for the buffer that owns the row — that is
-            // M4's work (chips-plan EDGE-C11/C12); the host's rows go first.
-            gm: None,
+            // Cue and counter chips inside the entered block come from the embedded
+            // note's own scan (roadmap P7.10 M4, EDGE-C12): the note is under the
+            // caret, so the click splices this buffer's bytes — the same identity
+            // rule as the host's chips, one buffer over. The chip hangs off the row
+            // it was scanned from, keyed by that row's end byte, which is exactly
+            // the `end` the row's last display segment carries.
+            gm: embed_chips
+                .iter()
+                .find(|(at, _)| *at == end)
+                .map(|(_, chip)| chip.clone()),
             gutter: gutter.to_vec(),
         }
     }

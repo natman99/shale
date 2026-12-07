@@ -468,6 +468,57 @@ pub(crate) struct GmPainted {
     pub(crate) chip: GmChip,
 }
 
+/// What a phantom row's session-linked chip does when clicked (roadmap P7.10
+/// M4, EDGE-C11). A phantom row is a picture of **another** note's row, so the
+/// payload cannot carry byte ranges into this buffer: it names the note the row
+/// was cut from, the row of it the bar stood on, and the value's digits as a
+/// column range within that row. The click resolves the note through the
+/// window's registry and re-checks the digits there before splicing — the same
+/// freshness rule as the host's chips (EDGE-C1).
+#[derive(Debug, Clone)]
+pub(crate) enum GmAction {
+    /// Copy the cue's title. No edit, no note to resolve.
+    Copy { title: String },
+    /// Tick the counter in the note that owns the row.
+    Tick {
+        /// The note the row was cut from.
+        path: std::path::PathBuf,
+        /// The row of that note the bar stood on.
+        row: usize,
+        /// The value's digits, as a column range within that row.
+        digits: (usize, usize),
+        /// The value and maximum as painted: the target buffer must still read
+        /// the same numbers at those columns, or the click refuses.
+        value: i64,
+        max: i64,
+        /// The counter's name, for the receipt.
+        title: Option<String>,
+    },
+}
+
+/// A phantom row's session-linked readout as it was painted: the band, relative
+/// to the row's `bounds` left edge, and the payload the band answers with. The
+/// click and the tests read the same record.
+#[derive(Debug, Clone)]
+pub(crate) struct GmBand {
+    pub(crate) band: (Pixels, Pixels),
+    pub(crate) action: GmAction,
+}
+
+/// A phantom row's chip: what to paint and what the click does. Carried together
+/// because a chip that paints but cannot answer, or answers but was never
+/// painted, is half an affordance.
+#[derive(Debug, Clone)]
+pub(crate) struct PhantomChip {
+    /// The chip as the body scan found it — the picture to paint.
+    pub(crate) chip: GmChip,
+    /// The click's payload, addressed to the note that owns the row. `None`
+    /// means the chip paints but answers nothing — a cue with no title has a
+    /// hint and no track name to copy (ruling F), and the click is left to the
+    /// row's ordinary answer.
+    pub(crate) action: Option<GmAction>,
+}
+
 /// A row a queued proposal would take away.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct DiffRow {

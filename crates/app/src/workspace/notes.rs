@@ -120,6 +120,70 @@ impl Workspace {
         self.show_tab(active, cx);
     }
 
+    /// A counter chip clicked on a phantom row (roadmap P7.10 M4, EDGE-C11): the
+    /// tick belongs to the note the row was cut from, not to the note on screen.
+    /// The note is resolved through the registry — and if no tab anywhere shows
+    /// it, one is materialised first, because a tick is unsaved work and unsaved
+    /// work always has a visible home (the same rule ruling Q1 rides). The edit
+    /// then runs in that note's own editor, so the dirty dot, the host's
+    /// transitive dot and the `:w` fan-out all follow the existing bookkeeping;
+    /// the receipt is said from this window, because the editor that did the
+    /// work is not necessarily the one that heard the click.
+    // The payload is the phantom chip's `Tick` verbatim — six fields of address
+    // and value — and unpacking it into a struct at the event arm would cost a
+    // type for one call. Same ruling as `embed_line`'s paint-pass arguments.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn tick_embedded_counter(
+        &mut self,
+        path: PathBuf,
+        row: usize,
+        digits: (usize, usize),
+        value: i64,
+        max: i64,
+        title: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        let editor = match self.tab_for_path_anywhere(&path) {
+            Some((pane, tab)) => self.panes[pane].tabs[tab].editor().cloned(),
+            None => {
+                let Some(note) = self.note_entry(&path, cx) else {
+                    return;
+                };
+                let active = self.pane().active;
+                let slot = self.add_tab(cx);
+                // Cloned out here: the closure below holds `&mut self` through the tab
+                // slot, so asking for the lists inside it would be a second borrow of
+                // the same window (the same dance as `materialise_embed_tabs`).
+                let notes = self.entries.clone();
+                let queries = self.queries.clone();
+                let aliases = self.aliases.clone();
+                if let TabContent::Note {
+                    path: tab_path,
+                    editor,
+                    ..
+                } = &mut self.pane_mut().tabs[slot].content
+                {
+                    *tab_path = Some(path.clone());
+                    editor.update(cx, |editor, cx| {
+                        editor.set_note(Rc::clone(&note), cx);
+                        editor.set_embed_context(Some(&path), notes, queries, aliases, cx);
+                    });
+                }
+                // The keyboard stays where the reader was: the click was about the
+                // counter, not about going anywhere (ruling I).
+                self.show_tab(active, cx);
+                self.pane().tabs[slot].editor().cloned()
+            }
+        };
+        let Some(editor) = editor else {
+            return;
+        };
+        let said = editor.update(cx, |editor, cx| {
+            editor.tick_counter_at(row, digits, value, max, title, cx)
+        });
+        self.say(said, cx);
+    }
+
     /// The note the caret is inside, if it is inside one (roadmap P4.0b). The command
     /// line asks, so that `:rename` follows the caret rather than the tab (ruling Q4).
     pub(crate) fn caret_note(&self, cx: &mut Context<Self>) -> Option<PathBuf> {

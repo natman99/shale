@@ -891,6 +891,25 @@ impl Workspace {
                 // window says what happened, because a click that is silent reads
                 // as a broken click (chips-plan ruling H).
                 EditorEvent::ChipSaid(said) => ws.say(said.clone(), cx),
+                // A counter chip clicked on a phantom row: the tick belongs to the
+                // note the row was cut from, so the window resolves that note through
+                // the registry and the edit runs there (roadmap P7.10 M4, EDGE-C11).
+                EditorEvent::ChipTick {
+                    path,
+                    row,
+                    digits,
+                    value,
+                    max,
+                    title,
+                } => ws.tick_embedded_counter(
+                    path.clone(),
+                    *row,
+                    *digits,
+                    *value,
+                    *max,
+                    title.clone(),
+                    cx,
+                ),
                 // Everything else the editor reports is handled by the subscription
                 // the tab itself makes, which needs no window.
                 EditorEvent::FollowLink { .. }

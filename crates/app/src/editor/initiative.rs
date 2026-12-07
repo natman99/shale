@@ -322,4 +322,65 @@ impl MarkdownEditor {
         cx.notify();
         Ok(())
     }
+
+    /// Tick a counter named by a phantom row's payload (roadmap P7.10 M4,
+    /// EDGE-C11): the click landed on a picture of one of this editor's rows,
+    /// and the window resolved the note through the registry to this tab. The
+    /// payload's `digits` are a column range within `row` — not buffer bytes,
+    /// because the payload was addressed across notes — and the re-check is the
+    /// same grammar the paint used, run against the current text: a payload is
+    /// never reused across an edit (EDGE-C1). The receipt comes back for the
+    /// window to say; the edit itself rides `apply_tracker_edits`, so the
+    /// dirty-dot and `:w` fan-out bookkeeping is the ordinary one.
+    pub(crate) fn tick_counter_at(
+        &mut self,
+        row: usize,
+        digits: (usize, usize),
+        value: i64,
+        max: i64,
+        title: Option<String>,
+        cx: &mut Context<Self>,
+    ) -> String {
+        let name = title.unwrap_or_else(|| "counter".into());
+        // The same freshness rule as the host's chips (EDGE-C1), stated in the
+        // only terms a phantom payload can carry: the row and the columns. The
+        // slice from the digits to the row's end must still read as a counter
+        // row of the same value and maximum — the `> ` prefix sits before the
+        // digits, which is why the slice starts at them, exactly as the host's
+        // re-check starts at `value_range.0`.
+        let fresh = {
+            let buffer = self.buffer.borrow();
+            let text = buffer.text();
+            let (line_start, line_end) = (buffer.line_start(row), buffer.line_end(row));
+            text.get(line_start + digits.0..line_end)
+                .is_some_and(|tail| {
+                    shale_core::chips::counter_line(tail.trim_end()).is_some_and(|(v, range, m)| {
+                        v == value
+                            && m == max
+                            && range.start == 0
+                            && range.end == digits.1 - digits.0
+                    })
+                })
+        };
+        if !fresh {
+            return format!("{name}: the note changed under the chip \u{2014} click again");
+        }
+        if max <= 0 {
+            return format!("{name}: no maximum to tick toward");
+        }
+        if value >= max {
+            return format!("{name} is full \u{2014} edit the number to wind it back");
+        }
+        let moved = value + 1;
+        let line_start = self.buffer.borrow().line_start(row);
+        let edits = [(
+            line_start + digits.0,
+            line_start + digits.1,
+            moved.to_string(),
+        )];
+        match self.apply_tracker_edits(&edits, cx) {
+            Ok(()) => format!("{name}: {value} \u{2192} {moved}"),
+            Err(reason) => reason,
+        }
+    }
 }

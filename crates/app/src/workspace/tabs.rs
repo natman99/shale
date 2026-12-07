@@ -441,6 +441,9 @@ impl Workspace {
             // status line, and the pointer's subscription says it. The edit itself
             // already ran inside the editor.
             EditorEvent::ChipSaid(_) => {}
+            // A phantom row's tick is the window's: it resolves the note through the
+            // registry, which a tab subscription cannot reach.
+            EditorEvent::ChipTick { .. } => {}
         }
         cx.notify();
     }

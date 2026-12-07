@@ -58,6 +58,75 @@ impl MarkdownEditor {
             cx.notify();
             return;
         }
+        // A session-linked chip inside the block being edited (roadmap P7.10 M4,
+        // EDGE-C12): the band wins over the caret exactly as it does on the host's
+        // rows — the gesture is about the box, not about where to type (ruling I).
+        // The chip's ranges are bytes of the embedded buffer, and while a block is
+        // entered that buffer *is* `self.buffer`, so the host's click handler
+        // applies verbatim one buffer over: same identity rule, same re-check.
+        if let Some(hit) = self.embed_hits.iter().find(|hit| {
+            hit.gm.as_ref().is_some_and(|p| {
+                let local_x = event.position.x - hit.bounds.left();
+                hit.bounds.top() <= event.position.y
+                    && event.position.y < hit.bounds.bottom()
+                    && p.band.0 <= local_x
+                    && local_x <= p.band.1
+            })
+        }) {
+            let chip = hit.gm.as_ref().expect("found above").chip.clone();
+            self.on_gm_chip(&chip, cx);
+            return;
+        }
+        // A session-linked chip on a phantom row (roadmap P7.10 M4, EDGE-C11):
+        // these pixels are a picture of another note's row, so the payload is
+        // addressed to that note, not to this buffer. The copy is this editor's
+        // own work — the clipboard needs no buffer — but the tick belongs to a
+        // buffer this view is not holding, so it goes to the window, which
+        // resolves the note through the registry. Asked before the embed-entry
+        // scan, because the chip band sits on top of the row it hangs off: a
+        // click there means the chip, the same way a door inside a table grid
+        // answers for its cell and not the row's whole band.
+        let carried = self
+            .phantom_hits
+            .borrow()
+            .iter()
+            .find(|hit| {
+                hit.gm.as_ref().is_some_and(|band| {
+                    let local_x = event.position.x - hit.bounds.left();
+                    hit.bounds.top() <= event.position.y
+                        && event.position.y < hit.bounds.bottom()
+                        && band.band.0 <= local_x
+                        && local_x <= band.band.1
+                })
+            })
+            .and_then(|hit| hit.gm.as_ref())
+            .map(|band| band.action.clone());
+        if let Some(action) = carried {
+            match action {
+                crate::line::GmAction::Copy { title } => {
+                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(title.clone()));
+                    cx.emit(EditorEvent::ChipSaid(format!("copied {title}")));
+                }
+                crate::line::GmAction::Tick {
+                    path,
+                    row,
+                    digits,
+                    value,
+                    max,
+                    title,
+                } => {
+                    cx.emit(EditorEvent::ChipTick {
+                        path,
+                        row,
+                        digits,
+                        value,
+                        max,
+                        title,
+                    });
+                }
+            }
+            return;
+        }
         // Inside the block being edited, a click is an ordinary click in a note: it
         // moves the caret to the character under the pointer, in the embedded buffer.
         if let Some(offset) = self.embed_offset_at(event.position) {

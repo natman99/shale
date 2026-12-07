@@ -279,3 +279,198 @@ fn a_chip_click_leaves_the_caret_where_it_was(cx: &mut TestAppContext) {
         .unwrap();
     assert_eq!(before, after, "the caret did not move to the chip");
 }
+
+// ---------------------------------------------------------------------------
+// M4: chips inside an embed (chips-plan EDGE-C11/C12).
+//
+// A phantom row is a picture of another note's row, so the chip on it answers
+// across notes: the payload names the note, the row, and the digits' columns,
+// and the window resolves that through the registry — materialising a tab if
+// none shows the note, because a tick is unsaved work and unsaved work always
+// has a visible home (ruling Q1). Inside the entered block the note is already
+// under the caret, and the host's click machinery applies one buffer over.
+// ---------------------------------------------------------------------------
+
+const HOST: &str = "before\n![[clock]]\nafter\n";
+const CLOCK: &str = "# Act\n\n> [!cue] The Apotheosis\n\n> [!counter] Unmaking clock\n> 4 / 5\n";
+
+/// A note this window holds: its text and its dirty flag.
+fn note_state(
+    window: &WindowHandle<Workspace>,
+    cx: &mut VisualTestContext,
+    name: &str,
+) -> (String, bool) {
+    window
+        .update(cx, |ws, _window, _cx| ws.note_state(name))
+        .unwrap()
+        .unwrap_or_default()
+}
+
+/// The session-linked bands the last frame painted **on phantom rows**: kind, the
+/// band's window-pixel edges, and the row's top and bottom. These are the records
+/// the click reads for a view embed's rows.
+fn phantom_gm_bands(
+    window: &WindowHandle<Workspace>,
+    cx: &mut VisualTestContext,
+) -> Vec<(String, f32, f32, f32, f32)> {
+    window
+        .update(cx, |ws, _window, cx| {
+            ws.editor().unwrap().read_with(cx, |editor, _cx| {
+                editor
+                    .phantom_hits
+                    .borrow()
+                    .iter()
+                    .filter_map(|hit| {
+                        let band = hit.gm.as_ref()?;
+                        let kind = match band.action {
+                            crate::line::GmAction::Copy { .. } => "cue",
+                            crate::line::GmAction::Tick { .. } => "counter",
+                        };
+                        Some((
+                            kind.to_string(),
+                            (hit.bounds.left() + band.band.0).as_f32(),
+                            (hit.bounds.left() + band.band.1).as_f32(),
+                            hit.bounds.top().as_f32(),
+                            hit.bounds.bottom().as_f32(),
+                        ))
+                    })
+                    .collect::<Vec<_>>()
+            })
+        })
+        .unwrap()
+}
+
+/// A counter ticked on a **view embed's** row edits the source note, not the
+/// host: the host's bytes stay exactly as they were, the source note moves, and
+/// the source gets a tab whose dot is lit (ruling Q1 — the tick is unsaved work
+/// and unsaved work has a visible home).
+#[gpui::test]
+fn ticking_a_counter_on_a_view_embed_edits_the_source_note(cx: &mut TestAppContext) {
+    let (_dir, window) = vault_with(cx, &[("host.md", HOST), ("clock.md", CLOCK)]);
+    let mut cx = VisualTestContext::from_window(window.into(), cx);
+    show_at(&mut cx, &window, "host.md");
+    let band = phantom_gm_bands(&window, &mut cx)
+        .into_iter()
+        .find(|(kind, ..)| kind == "counter")
+        .expect("the embedded counter painted its bar");
+    click_band(&mut cx, &band);
+    let (clock_text, clock_dirty) = note_state(&window, &mut cx, "clock");
+    assert!(
+        clock_text.contains("> 5 / 5"),
+        "the tick landed in the source note: {clock_text}"
+    );
+    let host_text = window
+        .update(&mut cx, |ws, _w, cx| ws.buffer_text(cx))
+        .unwrap();
+    assert_eq!(
+        host_text, HOST,
+        "the host's bytes are untouched — the embed line is not the clock"
+    );
+    assert!(clock_dirty, "the tick is unsaved work in the source note");
+    let has_tab = window
+        .update(&mut cx, |ws, _w, _cx| {
+            ws.tab_for_path_anywhere(&PathBuf::from("clock.md"))
+                .is_some()
+        })
+        .unwrap();
+    assert!(
+        has_tab,
+        "the source note got a tab to light its dot on (Q1)"
+    );
+    assert_eq!(
+        status(&window, &mut cx),
+        "Unmaking clock: 4 → 5",
+        "the receipt names the counter and the move"
+    );
+}
+
+/// The cue's copy works across the embed boundary too: the clipboard needs no
+/// buffer, so the editor answers it in place and the receipt rides the status line.
+#[gpui::test]
+fn clicking_a_cue_on_a_view_embed_copies_the_track_name(cx: &mut TestAppContext) {
+    let (_dir, window) = vault_with(cx, &[("host.md", HOST), ("clock.md", CLOCK)]);
+    let mut cx = VisualTestContext::from_window(window.into(), cx);
+    show_at(&mut cx, &window, "host.md");
+    let band = phantom_gm_bands(&window, &mut cx)
+        .into_iter()
+        .find(|(kind, ..)| kind == "cue")
+        .expect("the embedded cue painted its hint");
+    click_band(&mut cx, &band);
+    assert_eq!(
+        cx.read_from_clipboard()
+            .and_then(|item| item.text())
+            .as_deref(),
+        Some("The Apotheosis"),
+        "the title bytes, raw, from a row that is only a picture"
+    );
+    assert_eq!(status(&window, &mut cx), "copied The Apotheosis");
+}
+
+/// EDGE-C12: inside the entered block the note is under the caret, so the chip's
+/// ranges are this buffer's bytes and the host's click machinery applies verbatim.
+/// The caret stays in the block (ruling I), and the caret-follows dirty rule means
+/// the embedded note is dirty through the ordinary bookkeeping.
+#[gpui::test]
+fn ticking_inside_the_entered_block_edits_the_embed_buffer(cx: &mut TestAppContext) {
+    let (_dir, window) = vault_with(cx, &[("host.md", HOST), ("clock.md", CLOCK)]);
+    let mut cx = VisualTestContext::from_window(window.into(), cx);
+    show_at(&mut cx, &window, "host.md");
+    // Step into the embed the way the keyboard does it: caret onto the embed row,
+    // `ctrl-]` through the seam.
+    cx.simulate_keystrokes("j ctrl-]");
+    assert_eq!(
+        window
+            .update(&mut cx, |ws, _w, cx| ws.embed_badge(cx))
+            .unwrap_or_default(),
+        "in ![[clock]]",
+        "the caret is inside the block"
+    );
+    // The entered block's rows are line elements over the embedded buffer; their
+    // readouts land in `embed_hits`, the same record the click reads.
+    let band = window
+        .update(&mut cx, |ws, _w, cx| {
+            ws.editor().unwrap().read_with(cx, |editor, _cx| {
+                editor
+                    .embed_hits
+                    .iter()
+                    .filter_map(|line| {
+                        let painted = line.gm.as_ref()?;
+                        let kind = match &painted.chip {
+                            crate::line::GmChip::Cue(_) => "cue",
+                            crate::line::GmChip::Counter(_) => "counter",
+                        };
+                        Some((
+                            kind.to_string(),
+                            (line.bounds.left() + painted.band.0).as_f32(),
+                            (line.bounds.left() + painted.band.1).as_f32(),
+                            line.bounds.top().as_f32(),
+                            line.bounds.bottom().as_f32(),
+                        ))
+                    })
+                    .collect::<Vec<_>>()
+            })
+        })
+        .unwrap()
+        .into_iter()
+        .find(|(kind, ..)| kind == "counter")
+        .expect("the entered block's counter painted its bar");
+    click_band(&mut cx, &band);
+    let (clock_text, clock_dirty) = note_state(&window, &mut cx, "clock");
+    assert!(
+        clock_text.contains("> 5 / 5"),
+        "the tick spliced the embedded buffer: {clock_text}"
+    );
+    let host_text = window
+        .update(&mut cx, |ws, _w, cx| ws.buffer_text(cx))
+        .unwrap();
+    assert_eq!(host_text, HOST, "the host's bytes are untouched");
+    assert!(
+        clock_dirty,
+        "the caret-follows rule dirtied the embedded note"
+    );
+    assert_eq!(
+        status(&window, &mut cx),
+        "Unmaking clock: 4 → 5",
+        "the receipt came back through the host's subscription"
+    );
+}

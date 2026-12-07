@@ -52,6 +52,11 @@ pub(crate) struct PhantomHit {
     /// act on.
     #[allow(dead_code)]
     pub(crate) door: Option<shale_core::transclude::EmbedRef>,
+    /// The session-linked readout this row painted (roadmap P7.10 M4): the band it
+    /// painted it in, relative to `bounds`' left edge, and the click's payload —
+    /// addressed to the note the row was cut from, because these pixels are a
+    /// picture of another note's row.
+    pub(crate) gm: Option<super::GmBand>,
 }
 
 /// What kind of phantom row this is.
@@ -147,6 +152,12 @@ pub(crate) struct PhantomLine {
     /// note's body, a badge — and wrong for a cell inside a table, where the space past
     /// the table's right edge belongs to the note the answer hangs under.
     pub(crate) door_span: Option<(usize, usize)>,
+    /// A session-linked chip to paint after this row's text (roadmap P7.10 M4): the
+    /// cue's hint or the counter's bar, and the click's payload addressed to the
+    /// note this row was cut from. Only the row the chip hangs off carries it —
+    /// the last display piece of the source row, the way the host's own rows put a
+    /// readout on the row's end.
+    pub(crate) gm: Option<super::PhantomChip>,
     /// The editor's list of painted phantom rows, which this element adds itself to
     /// while painting.
     ///
@@ -379,6 +390,79 @@ impl Element for PhantomLine {
             tracing::warn!("failed to paint a proposed line: {err:#}");
         }
 
+        // The session-linked readout (roadmap P7.10 M4), after the row's painted
+        // text: the cue's hint in the cue's colour, or the counter's bar in quads.
+        // Same shapes, same colours, same room rule as the host's own rows — an
+        // embedded box is the same kind of thing however it was reached. What the
+        // band answers with is the payload addressed to the note this row was cut
+        // from, recorded on the hit the same frame.
+        let mut gm_band = None;
+        if let Some(carried) = self.gm.as_ref() {
+            let x = self.text_x(bounds) + line.width() + self.char_width;
+            match &carried.chip {
+                super::GmChip::Cue(cue) => {
+                    if let Some(anchor) = cue.anchor.as_ref() {
+                        let style = RunStyle {
+                            color: self.palette.tag,
+                            ..RunStyle::plain(&self.palette)
+                        };
+                        let text: SharedString = format!("→ {anchor}").into();
+                        let shaped = window.text_system().shape_line(
+                            text.clone(),
+                            px(self.size),
+                            &[style.text_run(text.len(), &font(self.family.clone()))],
+                            None,
+                        );
+                        if x + shaped.width() <= bounds.right() {
+                            if let Err(err) = shaped.paint(
+                                gpui::point(x, bounds.top()),
+                                self.height(),
+                                gpui::TextAlign::default(),
+                                None,
+                                window,
+                                cx,
+                            ) {
+                                tracing::warn!("failed to paint an embedded cue chip: {err:#}");
+                            }
+                            gm_band = Some((x - bounds.left(), x - bounds.left() + shaped.width()));
+                        }
+                    }
+                }
+                super::GmChip::Counter(counter) => {
+                    let cells = counter.max.clamp(0, 12) as usize;
+                    if cells > 0 {
+                        let filled = (((counter.value.max(0) as f64 / counter.max as f64)
+                            * cells as f64)
+                            .round() as usize)
+                            .min(cells);
+                        let cell = self.char_width;
+                        if x + cell * cells as f32 <= bounds.right() {
+                            let h = px(self.size * 0.45);
+                            let y = bounds.top() + (self.height() - h) / 2.;
+                            for i in 0..cells {
+                                window.paint_quad(fill(
+                                    Bounds {
+                                        origin: gpui::point(x + cell * i as f32 + px(0.5), y),
+                                        size: gpui::Size {
+                                            width: cell - px(1.),
+                                            height: h,
+                                        },
+                                    },
+                                    rgb(if i < filled {
+                                        self.palette.callout_warning
+                                    } else {
+                                        self.palette.dim
+                                    }),
+                                ));
+                            }
+                            gm_band =
+                                Some((x - bounds.left(), x - bounds.left() + cell * cells as f32));
+                        }
+                    }
+                }
+            }
+        }
+
         // Record where it landed. The bounds are the row's own band, so a click
         // anywhere in it — including the gutter bar and the empty space past the
         // text — belongs to this row and not to the note row it happens to sit
@@ -404,10 +488,21 @@ impl Element for PhantomLine {
             _ => bounds,
         };
         if self.origin.is_some() || self.door.is_some() {
+            // The band is addressable only when it answers something: a chip that
+            // paints without an action (a cue with no title, ruling F) leaves the
+            // click to the row's ordinary answer — entering the embed.
+            let gm = match (
+                gm_band,
+                self.gm.as_ref().and_then(|carried| carried.action.clone()),
+            ) {
+                (Some(band), Some(action)) => Some(super::GmBand { band, action }),
+                _ => None,
+            };
             self.hits.borrow_mut().push(PhantomHit {
                 bounds: addressable,
                 origin: self.origin.clone(),
                 door: self.door.clone(),
+                gm,
             });
         }
     }
@@ -421,6 +516,7 @@ mod tests {
     fn row(kind: PhantomKind) -> PhantomLine {
         PhantomLine {
             door_span: None,
+            gm: None,
             text: "x".into(),
             family: "monospace".into(),
             size: 16.,
