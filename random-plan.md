@@ -79,10 +79,11 @@ number, one reply.
   two keys, not one string, so the props index can read them), the note opens
   and the write is an ordinary buffer edit — dirty dot, undo, autosave all ride.
   `Empty` refuses to create (EDGE-R3's sibling). Name defaults to the query's name.
-- **M5 — the insert verbs (the 2026-11-13 ruling, `todo.md:15`).** `:callout [type]`
-  inserts a callout block at the caret; `:table [cols]` inserts a table skeleton;
-  `:props` writes an empty frontmatter block at the note head when the note has none
-  (see Q6). All three are ordinary undoable buffer edits.
+- **M5 — the insert verbs (the 2026-11-13 ruling, `todo.md:15`).** ✅ Shipped
+  (this commit). `:callout [type]` inserts a callout block at the caret;
+  `:table [cols]` inserts a table skeleton; `:props` writes an empty frontmatter
+  block at the note head when the note has none (Q6). All three are ordinary
+  undoable buffer edits (`workspace/insert.rs`); Q7 shapes ratified as written.
 - **M6 — P7.8 rides: the combat log convention.** Docs section + demo-vault example:
   the session note's fight log as a `| Who | What | Amount | Session |` table and two
   saved `.shq` examples over it. No code beyond what M5's `:table` already is.

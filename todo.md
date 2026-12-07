@@ -12,7 +12,7 @@ make `:e` take file paths
 
 Do a cargo deny pass later
 
-Commands to insert callouts and tables at the cursor and props at the note head. Ruled on 2026-11-13 (`:callout [type]`, `:table`, `:props` as verbs) and **not built**: `ex.rs` has no `callout` or `table` word, and the `:props` that does exist jumps to the properties view — it does not write frontmatter at the note head, which is what this asks for. The one-line entry near the end of this file is the same ask.
+~~Commands to insert callouts and tables at the cursor and props at the note head~~ — built as P7.3 M5 (this commit): `:callout [type]`, `:table [cols]` and the frontmatter half of `:props` live in `workspace/insert.rs`, all three as one-undo-step buffer edits, per the 2026-11-13 ruling and the Q7 shapes ratified 2026-12-07.
 
 Test multiple search operators again manually
 
@@ -45,7 +45,7 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 ~~The "show sidebar" buttons only work on the leftmost (or original/primary) pane. Buttons show up on all panes. Tooltips also broken on non-primary panes.~~ — one bug, fixed in `5fd03ed`: every pane's mark was the same gpui element id (no pane carries an id, so the id chain was identical), and gpui keeps one click handler, hover and tooltip per id. The marks are now `MARK_IN_CARD` / `mark_in_bar(pix)`, and the tests find them by debug selector instead of by coordinates guessed from one window size.
 
-Insert table/callout commands — the same ask as the insert-verbs line above; one entry, not two.
+~~Insert table/callout commands~~ — same ask as the insert-verbs line above; built with it.
 
 Clicking under an editor on the same pane (so outside of the valid "hit" area that has proper cursor support), should put the caret at the bottom of the window, not the top like it is now. Clicking to edit the end of a note is very difficult
 

@@ -113,6 +113,7 @@ mod images;
 mod import;
 mod index;
 mod initiative;
+mod insert;
 mod jumps;
 mod keys;
 mod lens;

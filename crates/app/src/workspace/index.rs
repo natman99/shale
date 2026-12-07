@@ -151,6 +151,12 @@ impl Workspace {
     /// and the spellchecker keep, because "zero" and "I cannot look" are different
     /// answers.
     pub(super) fn props(&mut self, cx: &mut Context<Self>) {
+        // Q6 (2026-12-07): a note with no frontmatter gets an empty block at its
+        // head first — the no-frontmatter case is exactly when this view has
+        // nothing to show, and the block is where the properties would go. Then
+        // the usual read below, which will honestly say the empty block holds
+        // nothing. A note that has a block is left alone.
+        self.ensure_frontmatter(cx);
         let Some(db) = self.db.as_ref() else {
             self.say(
                 "there is no vault index to read (index.enabled = false)",

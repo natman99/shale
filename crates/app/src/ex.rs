@@ -196,6 +196,12 @@ pub(crate) enum Ex {
     /// `generate <query> [name]` (roadmap P7.3, `random-plan.md` M4, Q5): run a
     /// saved query and write its answer into a new note, provenance in frontmatter.
     Generate(String),
+    /// `callout [type]` (roadmap P7.3 M5, the 2026-11-13 ruling): insert a callout
+    /// box at the caret, caret on the title. The bare form is the default type.
+    Callout(String),
+    /// `table [cols]` (roadmap P7.3 M5): a header, a separator and two empty rows
+    /// at the caret, caret in the first cell. The bare form is three columns.
+    Table(String),
     /// `roll` / `reroll` (roadmap P7.2): roll the `!r` line under the cursor and write
     /// the result back into the line. One command for the first roll and every reroll;
     /// the brainstorm's `:reroll` survives as the alias.
@@ -325,6 +331,8 @@ impl Ex {
             // the draw bare `:random` runs.
             Ex::Random(_) => "gm.random",
             Ex::Generate(_) => "gm.generate",
+            Ex::Callout(_) => "insert.callout",
+            Ex::Table(_) => "insert.table",
             Ex::Roll => "dice.roll",
             // The tracker's own area: `fight.` because the row in hand is a fight's
             // turn, and one id for both `:round` spellings the way `:session` has one.
@@ -353,6 +361,8 @@ impl Ex {
             // its handling in the workspace, the way `:session 12` keeps its number.
             Ex::Random(f) if f.is_empty() => self.command_id()?,
             Ex::Generate(f) if f.is_empty() => self.command_id()?,
+            Ex::Callout(f) if f.is_empty() => self.command_id()?,
+            Ex::Table(f) if f.is_empty() => self.command_id()?,
             Ex::Write
             | Ex::Quit
             | Ex::QuitForce
@@ -610,6 +620,10 @@ pub(crate) fn parse(line: &str) -> Ex {
         // Query → note (roadmap P7.3 M4). The first word is the saved query's file
         // name, the rest the new note's — both spelled out in the docs.
         "generate" => Ex::Generate(rest.to_string()),
+        // The insert verbs (roadmap P7.3 M5, the 2026-11-13 ruling). The caret is
+        // the argument; what follows the word refines the block.
+        "callout" => Ex::Callout(rest.to_string()),
+        "table" => Ex::Table(rest.to_string()),
         // Inline dice (roadmap P7.2). The cursor is the argument: `:roll` rolls the
         // `!r` line it stands on, and `:reroll` — the name the brainstorm ruled —
         // is the same command, because the first roll and a reroll are one verb.

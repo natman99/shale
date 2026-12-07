@@ -92,6 +92,8 @@ as you would type it.
 | `gm.session` | Open a session note | — | `:session [n]` | `[n]` |
 | `gm.random` | Draw a random note | — | `:random [filter]` | `[filter]` |
 | `gm.generate` | Generate a note from a saved query | — | `:generate <query> [name]` | `<query> [name]` |
+| `insert.callout` | Insert a callout at the caret | — | `:callout [type]` | `[type]` |
+| `insert.table` | Insert a table skeleton at the caret | — | `:table [cols]` | `[cols]` |
 | `dice.roll` | Roll the dice line at the caret | — | `:roll`, `:reroll` | — |
 | `fight.next` | Next turn | `]t` | — | — |
 | `fight.prev` | Previous turn | `[t` | — | — |

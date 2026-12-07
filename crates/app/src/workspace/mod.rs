@@ -19,6 +19,7 @@ mod gm;
 mod graph;
 pub(crate) mod index;
 mod initiative;
+mod insert;
 mod jumps;
 mod keys;
 mod live;

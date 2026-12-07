@@ -2429,6 +2429,17 @@ impl MarkdownEditor {
         self.buffer.borrow().cursor()
     }
 
+    /// Move the caret without touching the text. The insert verbs use it after
+    /// [`Self::apply_edits`] when the caret belongs somewhere other than the end
+    /// of what was inserted — a table caret in the first cell, a `:props` caret
+    /// left where the reader was. Not a text change, so not an undo step.
+    pub fn set_caret(&mut self, offset: usize, cx: &mut Context<Self>) {
+        let len = self.buffer.borrow().text().len();
+        let offset = offset.min(len);
+        self.buffer.borrow_mut().set_selection(offset, offset);
+        cx.notify();
+    }
+
     /// Scroll the note by `dy` pixels without moving the caret, so a test can put
     /// different text under a pointer that has not moved.
     #[cfg(test)]

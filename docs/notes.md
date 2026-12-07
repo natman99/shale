@@ -690,6 +690,22 @@ not a number still draws at 1 — the receipt names it, because a typo in a weig
 be seen. Nothing matches means no draw and one honest sentence; the draw never quietly
 falls back to something else.
 
+## Inserting blocks
+
+Three verbs put markdown skeleton at the caret, each as one ordinary undoable edit:
+
+`:callout [type]` inserts a callout box — `> [!note] ` by default, the caret left on the
+title so you can name it, and an empty `> ` body line under. The type is one word of
+letters, digits, `-` and `_`; anything that could break out of the header is refused.
+
+`:table [cols]` inserts a header row, a separator, and two empty rows — three columns by
+default, up to twelve — with the caret in the first cell, ready to name the first column.
+
+`:props` on a note with no frontmatter writes an empty `---` block at the note head first
+— that is exactly when the properties view has nothing to show, and the block is where
+the properties would go — and then reads the properties as usual. A note that already has
+frontmatter is not touched, and your caret moves with the text, not to the block.
+
 ## Spelling and grammar
 
 A language server (`harper-ls --stdio` by default, named by `[spellcheck]` in

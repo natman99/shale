@@ -347,6 +347,10 @@ actions!(
         // properties, read from the `props` table rather than re-parsed from the
         // buffer (`:props`, P4.3a).
         Props,
+        // The insert verbs (roadmap P7.3 M5, todo.md:15 ruling): the bare forms.
+        // The argument forms carry through the command line, not an action.
+        CalloutInsert,
+        TableInsert,
         // Every property key the vault writes, with how far each reaches and every
         // kind its values come as (`:keys`, P4.3a M5). Choosing a key puts `prop:key`
         // in the search field rather than opening a second list: the search is the
