@@ -124,6 +124,21 @@ entered block.
 clicks), the roadmap item closed with the assumptions named, the falsification
 battery, the Windows gate.
 
+## Landing (2026-12-06)
+
+All five milestones shipped: M1 `5c949d3`, M2+M3 `ed28382`, M4 `4d10418`, M5 with
+the roadmap close. The battery (`scripts/falsify_battery.py`) pinned 12/12 and
+caught two fixture faults: the caret-stays test compared buffer text instead of
+the caret (`caret_text` is the whole buffer), and the phantom band's x-range rule
+had no witness that clicked the row *outside* the band —
+`a_click_on_an_embedded_row_outside_the_band_enters_instead` is that witness.
+Two rulings rode the landing unchanged; one shipped slightly wider than planned,
+named here: the plan keyed the chip to the row's end byte, and the scan's
+`row_end` is the **trimmed** end, so a counter row with trailing whitespace gets
+no chip — conservative, and the same shape as the dice key. The Windows gate was
+the cross-compile (`--all-targets`, clean); the wine runtime run was skipped —
+no platform surface in this feature.
+
 ## What is deliberately not here
 
 - `:cues` and the copy-tonight's-counters command — the ruling makes tonight's cues

@@ -152,7 +152,11 @@ and the P2.6/P2.7/P2.8 addendum remainder, all three verified absent from the tr
 waits on C1, which has never been built; **P7.6 secret blocks** waits on P4.8's
 provenance filter; and **P6.14**'s first real launch needs a real Windows machine — wine
 proves the logic, never the screen. The pick for the next round is **P7.10**, with the
-ex verbs as the same-round small win.
+ex verbs as the same-round small win. *(P7.10 closed the same day it was picked,
+2026-12-06 — the record is under its item. What is open and unblocked now: **P7.8
+combat log as a table** and **P7.3 random generators** from the audit read above, the
+`:callout` / `:table` / `:props`-writes-frontmatter verbs, P3.2's move/exchange/rotate,
+and the still-unnumbered split round.)*
 
 P4.0 closed on 2026-11-08 (the hover card was its last owed item; `![[query-name]]` waits
 on P4.3 and block refs on P4.9). **P4.3a's indexing half is closed:** M1 (the parser, the
@@ -2617,7 +2621,23 @@ token-pushing, no range/LOS math.
   for section grouping), P4.9 (the `for:` override); the GM cockpit is P3.7.**
   **Plan written 2026-12-06: `chips-plan.md`** — the `relative:` half shipped with P4.3 M5;
   what is left is the two callout kinds, and the plan's rulings A–J, edge ledger and
-  milestones M1–M4 are that. **Started.**
+  milestones M1–M4 are that. **Closed 2026-12-06**: M1 the core scan (`5c949d3`),
+  M2+M3 the paint and the click (`ed28382`), M4 the embeds (`4d10418`), docs and this
+  close (`chips-plan.md` carries the landing note). The falsification battery
+  (`scripts/falsify_battery.py`, rebuilt for this round) pinned 12/12 rules and caught
+  two fixture faults on the way: the caret-stays test was comparing **buffer text**
+  (`caret_text` is the whole buffer — it read the same with the caret moved or not, so
+  it now compares `cursor_position`), and the phantom band's x-range rule was unpinned
+  because every chip test clicks the band itself — `a_click_on_an_embedded_row_outside_the_band_enters_instead`
+  closes that gap. The Windows gate this round is the cross-compile
+  (`check --workspace --all-targets --target x86_64-pc-windows-gnu`, clean); the wine
+  **runtime** run was not re-run — the prefix was cleaned and this feature has no
+  platform surface (no path-string assertions, no OS calls). Assumptions shipped with
+  it, named: the chip's key is the row's trimmed end, so a counter row with trailing
+  whitespace gets no chip (conservative, same shape as the dice key); the phantom
+  payload's freshness re-check is as loose as the host's (the tail from the digits must
+  read as a counter row — the `> ` prefix is not re-verified); and a bar wider than the
+  row's room paints nothing, the gutter clock still says what the box is.
 - **P7.11 The roll-cue badge** — closed 2026-11-27, shipped same day. A `!r` line the
   caret is not on hides its marker and wears a die pill in the room it left: the live-preview
   hidden-marker pass and the picture's room mechanism, no new machinery. Ruled with the

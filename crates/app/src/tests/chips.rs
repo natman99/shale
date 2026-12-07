@@ -260,24 +260,27 @@ fn clicking_the_cue_copies_the_track_name(cx: &mut TestAppContext) {
 }
 
 /// Ruling I: the click is about the chip, not about where to type. The caret stays
-/// where it was — the fold marker's precedent, kept.
+/// where it was — the fold marker's precedent, kept. The caret's **row** is the
+/// oracle: the battery (2026-12-06) caught the first version comparing buffer
+/// text, which reads the same whether the caret moved or not.
 #[gpui::test]
 fn a_chip_click_leaves_the_caret_where_it_was(cx: &mut TestAppContext) {
     let (_dir, window) = opened(cx, SCENE);
     let mut vcx = VisualTestContext::from_window(window.into(), cx);
     vcx.simulate_keystrokes("g g");
     let before = window
-        .update(&mut vcx, |ws, _w, cx| ws.caret_text(cx))
+        .update(&mut vcx, |ws, _w, cx| ws.cursor_position(cx))
         .unwrap();
+    assert_eq!(before.0, 0, "the caret starts on the heading row");
     let band = gm_bands(&window, &mut vcx)
         .into_iter()
         .find(|(kind, ..)| kind == "cue")
         .expect("the cue painted its hint");
     click_band(&mut vcx, &band);
     let after = window
-        .update(&mut vcx, |ws, _w, cx| ws.caret_text(cx))
+        .update(&mut vcx, |ws, _w, cx| ws.cursor_position(cx))
         .unwrap();
-    assert_eq!(before, after, "the caret did not move to the chip");
+    assert_eq!(before, after, "the caret did not move to the chip's row");
 }
 
 // ---------------------------------------------------------------------------
@@ -404,6 +407,42 @@ fn clicking_a_cue_on_a_view_embed_copies_the_track_name(cx: &mut TestAppContext)
         "the title bytes, raw, from a row that is only a picture"
     );
     assert_eq!(status(&window, &mut cx), "copied The Apotheosis");
+}
+
+/// The band is the chip's, not the row's: a click on the same embedded row
+/// **outside** the painted band is the row's ordinary answer — stepping into the
+/// embed — and the number stays where it was. (The falsification battery named
+/// this gap 2026-12-06: dropping the band's x-range check survived every other
+/// test, because each of them clicks the band itself.)
+#[gpui::test]
+fn a_click_on_an_embedded_row_outside_the_band_enters_instead(cx: &mut TestAppContext) {
+    let (_dir, window) = vault_with(cx, &[("host.md", HOST), ("clock.md", CLOCK)]);
+    let mut cx = VisualTestContext::from_window(window.into(), cx);
+    show_at(&mut cx, &window, "host.md");
+    // The counter's number row is `clock.md:5` — the sixth body row the embed paints.
+    let row = window
+        .update(&mut cx, |ws, _w, cx| ws.phantom_rows(cx))
+        .unwrap()
+        .into_iter()
+        .find(|(what, ..)| what.ends_with(":5"))
+        .expect("the number row is painted");
+    let (_, left, top, bottom) = row;
+    cx.simulate_click(
+        gpui::point(gpui::px(left + 4.0), gpui::px((top + bottom) / 2.0)),
+        gpui::Modifiers::default(),
+    );
+    assert_eq!(
+        window
+            .update(&mut cx, |ws, _w, cx| ws.embed_badge(cx))
+            .unwrap_or_default(),
+        "in ![[clock]]",
+        "the row answers with the embed, not the tick"
+    );
+    let (clock_text, _) = note_state(&window, &mut cx, "clock");
+    assert!(
+        clock_text.contains("> 4 / 5"),
+        "the number did not move: {clock_text}"
+    );
 }
 
 /// EDGE-C12: inside the entered block the note is under the caret, so the chip's
