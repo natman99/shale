@@ -3,6 +3,7 @@ pub mod attachments;
 #[cfg(test)]
 mod bench_paths;
 pub mod buffer;
+pub mod chips;
 pub mod config;
 pub mod continuation;
 pub mod db;

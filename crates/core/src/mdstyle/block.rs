@@ -288,8 +288,9 @@ pub(super) fn callout_header_range(content: &str) -> Option<(usize, usize)> {
 /// Where a blockquote line's content begins: past its `>` markers and the single
 /// optional space after each. The same walk [`scan_line`] does while it draws
 /// those markers; byte indexing is enough because `>` and a space are one byte
-/// each.
-pub(super) fn quote_content_start(content: &str) -> usize {
+/// each. `pub(crate)` because [`crate::chips`] scans callout bodies with this
+/// same walk — one statement of "where the quote's content starts", not two.
+pub(crate) fn quote_content_start(content: &str) -> usize {
     let bytes = content.as_bytes();
     let mut i = 0;
     while bytes.get(i) == Some(&b'>') {
@@ -308,8 +309,10 @@ pub(super) fn quote_content_start(content: &str) -> usize {
 /// the whole header (the `]` plus Obsidian's optional `-`/`+` fold marker) and
 /// where the custom title begins — all byte offsets from the start of `rest`,
 /// each on a character boundary. A header must be `[!` followed by a bare word,
-/// so `[! a note]` or `[!note!]` stay ordinary quote text.
-pub(super) fn callout_header(rest: &str) -> Option<(CalloutKind, usize, usize, usize)> {
+/// so `[! a note]` or `[!note!]` stay ordinary quote text. `pub(crate)` because
+/// [`crate::chips`] finds the cue and counter boxes with this same parse — one
+/// statement of the header grammar, not two.
+pub(crate) fn callout_header(rest: &str) -> Option<(CalloutKind, usize, usize, usize)> {
     let body = rest.strip_prefix("[!")?;
     let close = body.find(']')?;
     let name = &body[..close];

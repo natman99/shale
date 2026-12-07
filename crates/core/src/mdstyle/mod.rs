@@ -55,6 +55,10 @@ pub use blockmap::{
 // which continues on Enter exactly what this scanner recognises.
 pub(crate) use block::{list_marker_end, task_checkbox};
 
+// The callout grammar, shared with [`crate::chips`], which scans cue and counter
+// bodies with the same header and quote-content parse the styler uses.
+pub(crate) use block::{callout_header, quote_content_start};
+
 /// What a range of markdown source is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Style {
@@ -162,6 +166,12 @@ pub enum CalloutKind {
     Bug,
     Example,
     Quote,
+    /// A music/performance cue (roadmap P7.10): the title is a track name, and the
+    /// chip beside it names the section the cue belongs to.
+    Cue,
+    /// A counter (roadmap P7.10): a body line reading `n / m` grows a bar, and the
+    /// numbers stay plain text in the buffer.
+    Counter,
     /// A type Obsidian does not know: drawn like a note, but the name is the
     /// reader's only clue.
     Other,
@@ -185,6 +195,10 @@ impl CalloutKind {
             "bug" => Self::Bug,
             "example" => Self::Example,
             "quote" | "cite" => Self::Quote,
+            // Shale's own kinds (roadmap P7.10). No aliases: these are GM-toolkit
+            // words, and a second spelling is a second word to learn for one kind.
+            "cue" => Self::Cue,
+            "counter" => Self::Counter,
             _ => Self::Other,
         }
     }

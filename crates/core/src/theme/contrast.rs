@@ -318,6 +318,8 @@ fn callouts(p: &Palette) -> Vec<(&'static str, u32, &'static str, u32, f32)> {
         (CalloutKind::Danger, "a danger callout"),
         (CalloutKind::Bug, "a bug callout"),
         (CalloutKind::Quote, "a quote callout"),
+        (CalloutKind::Cue, "a cue callout"),
+        (CalloutKind::Counter, "a counter callout"),
         (CalloutKind::Other, "an unknown-type callout"),
     ];
     // A 2 px rule and an 8 px glyph are both thin marks, so they are held to the same bar

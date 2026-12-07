@@ -85,6 +85,13 @@ pub(crate) enum Mark {
     /// used only when the number itself has nowhere to go — it says "this line was worked
     /// out" and the hover card gives the figure.
     Die,
+    /// A flag on a pole. `cue` (roadmap P7.10): a stagehand's flag — the cue is called,
+    /// then it happens. Against `tip`/`success`'s triangle and check in the same colour.
+    Flag,
+    /// A ring with one hand: a clock face. `counter` (roadmap P7.10), a countdown,
+    /// against `warning`'s alert triangle in the same amber, and against `info`'s bare
+    /// ring by the hand.
+    Clock,
 }
 
 /// The mark a callout kind is drawn with.
@@ -106,6 +113,8 @@ pub(crate) fn mark_for(kind: CalloutKind) -> Mark {
         CalloutKind::Danger => Mark::Octagon,
         CalloutKind::Bug => Mark::Square,
         CalloutKind::Quote => Mark::DoubleBar,
+        CalloutKind::Cue => Mark::Flag,
+        CalloutKind::Counter => Mark::Clock,
     }
 }
 
@@ -327,6 +336,27 @@ pub(crate) fn paint_mark(mark: Mark, at: Bounds<Pixels>, color: u32, window: &mu
             for (fx, fy) in [(0.31, 0.31), (0.69, 0.69)] {
                 polygon(&pip(f, fx, fy, 0.13), true, color, window);
             }
+        }
+        Mark::Flag => {
+            // The pole alone would read as a caret at 8 px, so the flag has to be
+            // wide enough to be the shape: it reaches past the pole's midpoint.
+            stroke(&[f.p(0.22, 0.06), f.p(0.22, 0.94)], color, window);
+            polygon(
+                &[f.p(0.22, 0.1), f.p(0.88, 0.28), f.p(0.22, 0.46)],
+                true,
+                color,
+                window,
+            );
+        }
+        Mark::Clock => {
+            // The ring is `info`'s; the hand is the difference, and at 8 px one hand
+            // is what a clock is. Two hands smear into the ring.
+            polygon(&circle(f, 0.36), false, color, window);
+            stroke(
+                &[f.p(0.5, 0.5), f.p(0.5, 0.26), f.p(0.66, 0.56)],
+                color,
+                window,
+            );
         }
     }
 }

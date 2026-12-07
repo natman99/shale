@@ -471,6 +471,12 @@ impl Palette {
             CalloutKind::Failure => self.callout_failure,
             CalloutKind::Danger | CalloutKind::Bug => self.callout_danger,
             CalloutKind::Quote => self.quote,
+            // The cue is a thing the GM calls up, in the note's own highlight colour;
+            // the counter is a countdown, in the warning's amber. Neither invents a
+            // palette role: the marks (a flag, a clock) carry the distinction the
+            // shared colours cannot (`line::marks`' invariant).
+            CalloutKind::Cue => self.tag,
+            CalloutKind::Counter => self.callout_warning,
             // An unrecognised type is drawn as a note, exactly as `CalloutKind::Other`
             // says. It used to take `accent`, which in both built-ins is the same colour as
             // `link` — so a vault's own `> [!shiplog]` wore the blue of an `info`, which is

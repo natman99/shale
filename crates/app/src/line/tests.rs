@@ -223,9 +223,9 @@ fn a_search_match_is_a_background() {
 fn kinds_that_share_a_colour_never_share_a_mark() {
     use shale_core::mdstyle::CalloutKind::*;
     use shale_core::theme::Palette;
-    const KINDS: [shale_core::mdstyle::CalloutKind; 14] = [
+    const KINDS: [shale_core::mdstyle::CalloutKind; 16] = [
         Note, Abstract, Info, Todo, Tip, Success, Question, Warning, Failure, Danger, Bug, Example,
-        Quote, Other,
+        Quote, Cue, Counter, Other,
     ];
     for palette in [Palette::DARK, Palette::LIGHT] {
         for (i, a) in KINDS.iter().enumerate() {
