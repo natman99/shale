@@ -136,11 +136,7 @@ impl Workspace {
     pub(super) fn tick_embedded_counter(
         &mut self,
         path: PathBuf,
-        row: usize,
-        digits: (usize, usize),
-        value: i64,
-        max: i64,
-        title: Option<String>,
+        tick: crate::line::CounterTick,
         cx: &mut Context<Self>,
     ) {
         let editor = match self.tab_for_path_anywhere(&path) {
@@ -178,9 +174,7 @@ impl Workspace {
         let Some(editor) = editor else {
             return;
         };
-        let said = editor.update(cx, |editor, cx| {
-            editor.tick_counter_at(row, digits, value, max, title, cx)
-        });
+        let said = editor.update(cx, |editor, cx| editor.tick_counter_at(tick, cx));
         self.say(said, cx);
     }
 

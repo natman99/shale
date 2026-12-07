@@ -2638,6 +2638,15 @@ token-pushing, no range/LOS math.
   payload's freshness re-check is as loose as the host's (the tail from the digits must
   read as a counter row — the `> ` prefix is not re-verified); and a bar wider than the
   row's room paints nothing, the gutter clock still says what the box is.
+  **Follow-up round, 2026-12-07** (user asks, both rulings annotated in `chips-plan.md`):
+  right-click on a counter band winds the number back and stops at zero (ruling B
+  superseded — the right button did nothing anywhere in the app, so the gesture was
+  free); the pointer turns into a hand over both painted bands, reading the same paint
+  records as the click so the promise and the answer cannot drift; and the cue's copy
+  becomes body-first (ruling G′): a parked song link inside the box is what the click
+  carries out, the title only when the body is empty, `for:` rows never. The tick
+  payload now travels as one `CounterTick` value from the paint record through the
+  window's registry to the owning editor.
 - **P7.11 The roll-cue badge** — closed 2026-11-27, shipped same day. A `!r` line the
   caret is not on hides its marker and wears a die pill in the room it left: the live-preview
   hidden-marker pass and the picture's room mechanism, no new machinery. Ruled with the

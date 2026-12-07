@@ -77,6 +77,18 @@ fn click_band(cx: &mut VisualTestContext, band: &(String, f32, f32, f32, f32)) {
     );
 }
 
+/// Right-click the middle of a painted band: the wind-back gesture.
+fn right_click_band(cx: &mut VisualTestContext, band: &(String, f32, f32, f32, f32)) {
+    cx.simulate_mouse_down(
+        gpui::point(
+            gpui::px((band.1 + band.2) / 2.0),
+            gpui::px((band.3 + band.4) / 2.0),
+        ),
+        gpui::MouseButton::Right,
+        gpui::Modifiers::default(),
+    );
+}
+
 fn status(window: &WindowHandle<Workspace>, cx: &mut VisualTestContext) -> String {
     window.update(cx, |ws, _window, _cx| ws.status()).unwrap()
 }
@@ -510,6 +522,167 @@ fn ticking_inside_the_entered_block_edits_the_embed_buffer(cx: &mut TestAppConte
     assert_eq!(
         status(&window, &mut cx),
         "Unmaking clock: 4 → 5",
+        "the receipt came back through the host's subscription"
+    );
+}
+
+/// Right-click walks the counter backwards (user ask, 2026-12-07, widening
+/// ruling B): the number moves in place, one undo group, and the receipt reads
+/// the same way the tick's does.
+#[gpui::test]
+fn right_clicking_the_bar_winds_the_number_back(cx: &mut TestAppContext) {
+    let (_dir, window) = opened(cx, SCENE);
+    let mut vcx = VisualTestContext::from_window(window.into(), cx);
+    let band = gm_bands(&window, &mut vcx)
+        .into_iter()
+        .find(|(kind, ..)| kind == "counter")
+        .expect("the counter painted its bar");
+    right_click_band(&mut vcx, &band);
+    let text = window
+        .update(&mut vcx, |ws, _w, cx| ws.buffer_text(cx))
+        .unwrap();
+    assert!(
+        text.contains("> 3 / 5"),
+        "the number moved down in the buffer: {text}"
+    );
+    assert_eq!(
+        status(&window, &mut vcx),
+        "Unmaking clock: 4 → 3",
+        "the receipt names the counter and the move"
+    );
+}
+
+/// Winding back stops at zero: below zero the number is a different grammar than
+/// the scan reads, so going further is editing the text. The refusal is said.
+#[gpui::test]
+fn right_clicking_an_empty_counter_says_so_and_edits_nothing(cx: &mut TestAppContext) {
+    let (_dir, window) = opened(cx, "> [!counter] clock\n> 0 / 5\n");
+    let mut vcx = VisualTestContext::from_window(window.into(), cx);
+    let band = gm_bands(&window, &mut vcx)
+        .into_iter()
+        .find(|(kind, ..)| kind == "counter")
+        .expect("the counter painted its bar");
+    right_click_band(&mut vcx, &band);
+    let text = window
+        .update(&mut vcx, |ws, _w, cx| ws.buffer_text(cx))
+        .unwrap();
+    assert!(text.contains("> 0 / 5"), "the number stayed put: {text}");
+    assert_eq!(
+        status(&window, &mut vcx),
+        "clock is empty — edit the number to wind it up",
+        "the refusal is said, not swallowed"
+    );
+}
+
+/// The right button answers only the counter. On a cue band it stays silent —
+/// copying is a left-hand gesture — and the click is consumed there, so it never
+/// reads as a click on the row behind the hint.
+#[gpui::test]
+fn right_clicking_a_cue_band_does_nothing(cx: &mut TestAppContext) {
+    let (_dir, window) = opened(cx, SCENE);
+    let mut vcx = VisualTestContext::from_window(window.into(), cx);
+    let band = gm_bands(&window, &mut vcx)
+        .into_iter()
+        .find(|(kind, ..)| kind == "cue")
+        .expect("the cue painted its hint");
+    right_click_band(&mut vcx, &band);
+    assert!(
+        vcx.read_from_clipboard().is_none(),
+        "the right button copied nothing"
+    );
+    assert_ne!(status(&window, &mut vcx), "copied The Apotheosis");
+}
+
+/// Ruling G′ (2026-12-07): when the box carries a body — a parked song link —
+/// the click hands the body to the clipboard, not the title. The receipt still
+/// names the cue by its title, because a URL is a poor thing to read back.
+#[gpui::test]
+fn clicking_a_cue_copies_the_body_link_when_the_body_has_one(cx: &mut TestAppContext) {
+    let (_dir, window) = opened(
+        cx,
+        "# Act I\n\n## The Fall\n\n> [!cue] The Apotheosis\n> https://music.youtube.com/watch?v=x\n",
+    );
+    let mut vcx = VisualTestContext::from_window(window.into(), cx);
+    let band = gm_bands(&window, &mut vcx)
+        .into_iter()
+        .find(|(kind, ..)| kind == "cue")
+        .expect("the cue painted its hint");
+    click_band(&mut vcx, &band);
+    assert_eq!(
+        vcx.read_from_clipboard()
+            .and_then(|item| item.text())
+            .as_deref(),
+        Some("https://music.youtube.com/watch?v=x"),
+        "the link the GM parked inside the box"
+    );
+    assert_eq!(status(&window, &mut vcx), "copied The Apotheosis");
+}
+
+/// The hand appears over the painted bands — the same paint records the click
+/// reads, so the promise and the answer cannot drift apart — and leaves when the
+/// pointer does.
+#[gpui::test]
+fn the_hand_appears_over_the_bands(cx: &mut TestAppContext) {
+    let (_dir, window) = opened(cx, SCENE);
+    let mut vcx = VisualTestContext::from_window(window.into(), cx);
+    let bands = gm_bands(&window, &mut vcx);
+    for (kind, l, r, t, b) in &bands {
+        vcx.simulate_mouse_move(
+            gpui::point(gpui::px((*l + *r) / 2.0), gpui::px((*t + *b) / 2.0)),
+            None,
+            gpui::Modifiers::default(),
+        );
+        assert_eq!(
+            window
+                .update(&mut vcx, |ws, _w, cx| ws.cursor_style(cx))
+                .unwrap(),
+            "hand",
+            "the pointer over the {kind} band stayed a caret"
+        );
+    }
+    // Off the bands: the pointer returns to a caret, or the note stops reading
+    // as text the moment a chip exists. Below the last band's row, inside the
+    // window — the queries test's precedent for "away from everything".
+    let last = bands.iter().fold(0f32, |low, band| low.max(band.4));
+    vcx.simulate_mouse_move(
+        gpui::point(gpui::px(bands[0].1 + 5.0), gpui::px(last + 30.0)),
+        None,
+        gpui::Modifiers::default(),
+    );
+    assert_eq!(
+        window
+            .update(&mut vcx, |ws, _w, cx| ws.cursor_style(cx))
+            .unwrap(),
+        "ibeam",
+        "the pointer away from the bands kept the hand"
+    );
+}
+
+/// The right button reaches across the embed boundary the same way the left one
+/// does (EDGE-C11): the payload names the source note, and the wind-back edits
+/// that note's buffer through the registry.
+#[gpui::test]
+fn right_clicking_a_counter_on_a_view_embed_winds_the_source_note_back(cx: &mut TestAppContext) {
+    let (_dir, window) = vault_with(cx, &[("host.md", HOST), ("clock.md", CLOCK)]);
+    let mut cx = VisualTestContext::from_window(window.into(), cx);
+    show_at(&mut cx, &window, "host.md");
+    let band = phantom_gm_bands(&window, &mut cx)
+        .into_iter()
+        .find(|(kind, ..)| kind == "counter")
+        .expect("the embedded counter painted its bar");
+    right_click_band(&mut cx, &band);
+    let (clock_text, dirty) = note_state(&window, &mut cx, "clock");
+    assert!(
+        clock_text.contains("> 3 / 5"),
+        "the source note's number moved down: {clock_text}"
+    );
+    assert!(
+        dirty,
+        "the source note is dirty through the ordinary bookkeeping"
+    );
+    assert_eq!(
+        status(&window, &mut cx),
+        "Unmaking clock: 4 → 3",
         "the receipt came back through the host's subscription"
     );
 }

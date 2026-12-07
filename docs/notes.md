@@ -409,14 +409,18 @@ they say so rather than answering zero; plain text search does not need it.
   block's text. Two kinds are session-linked (roadmap P7.10):
   - `> [!cue] Track Name` marks a track to play. A flag rides the gutter, and the
     section the cue sits in is painted beside the header (`→ The Fall`); clicking
-    that hint copies the track name to the clipboard. Shale never plays anything —
-    the GM screen is the notification.
+    that hint copies the cue to the clipboard — the callout's body when it has one
+    (park a song link inside the box), the track name otherwise. Shale never plays
+    anything — the GM screen is the notification.
   - `> [!counter] Name` with a body row that is just `4 / 5` marks a counter. A
     clock rides the gutter, and a bar grows after the number row, painted from the
     numbers. Clicking the bar ticks the number up by one and stops at the maximum;
-    the numbers stay plain text in the note — the bar is paint, never buffer.
+    right-clicking winds it back and stops at zero; the numbers stay plain text in
+    the note — the bar is paint, never buffer.
   Both work inside embeds: a click on an embedded row's bar edits the note that
-  row belongs to, and that note gets a tab of its own if none shows it.
+  row belongs to, and that note gets a tab of its own if none shows it. The
+  pointer turns into a hand over both painted bands, exactly where the click
+  answers.
 - **Dice** — a line that starts with `!p` gets its odds painted after the line:
   `!p d20+3 vs AC16` reads out `40% hits · avg 13.5 · crit 5%`. See
   [Dice readouts](#dice-readouts) for what the words mean.

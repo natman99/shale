@@ -424,8 +424,13 @@ impl Render for MarkdownEditor {
             .on_mouse_move(
                 cx.listener(|this, event: &gpui::MouseMoveEvent, _window, cx| {
                     let door = this.door_at(event.position).is_some();
-                    if this.hover_door != door {
+                    // A session-linked chip band answers the pointer too: the hand
+                    // appears exactly where a left click would act, because both
+                    // read the same paint records (2026-12-07).
+                    let chip = this.gm_answers_left(event.position);
+                    if this.hover_door != door || this.hover_chip != chip {
                         this.hover_door = door;
+                        this.hover_chip = chip;
                         cx.notify();
                     }
                 }),
@@ -779,6 +784,9 @@ impl Render for MarkdownEditor {
                     .rounded_b(crate::style::PANE_RADIUS)
                     .text_color(rgb(self.palette.fg))
                     .on_mouse_down(MouseButton::Left, cx.listener(Self::on_click))
+                    // The right button answers only the counter band, winding the
+                    // number back; everywhere else it stays silent (2026-12-07).
+                    .on_mouse_down(MouseButton::Right, cx.listener(Self::on_right_click))
                     // Watches the scroller's box from inside the paint and asks for the
                     // frame the wrap needs when it moves. Takes no space. It rides
                     // **after** the display lines, not before them: gpui's

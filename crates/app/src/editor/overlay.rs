@@ -1218,9 +1218,14 @@ impl MarkdownEditor {
                                     |(_, chip, digits)| {
                                         let action = match (&chip, line.origin.as_ref()) {
                                             (crate::line::GmChip::Cue(cue), _) => cue
-                                                .title
+                                                .copy
                                                 .clone()
-                                                .map(|title| crate::line::GmAction::Copy { title }),
+                                                .map(|copy| crate::line::GmAction::Copy {
+                                                    label: cue.title.clone().unwrap_or_else(|| {
+                                                        copy.lines().next().unwrap_or("").into()
+                                                    }),
+                                                    copy,
+                                                }),
                                             (
                                                 crate::line::GmChip::Counter(counter),
                                                 Some(origin),

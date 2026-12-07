@@ -47,9 +47,15 @@ pub struct CounterChip {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CueChip {
     /// The track name: the header's custom title, trimmed. `None` when the header
-    /// carries no title — there is nothing to copy, so the app offers no copy
-    /// (chips-plan ruling F).
+    /// carries no title — there is nothing to copy unless the body spells something
+    /// to copy (chips-plan ruling F, widened 2026-12-07 by ruling G′).
     pub title: Option<String>,
+    /// What the click puts on the clipboard (ruling G′, 2026-12-07): the callout's
+    /// body text when it has any — so the GM can park a song link inside the box —
+    /// with `for: ^ref` override rows excluded, since they are machinery and not
+    /// content. Falls back to the title when the body is empty, which is the
+    /// original ruling G payload. `None` when neither has anything.
+    pub copy: Option<String>,
     /// The section the cue belongs to: the nearest enclosing heading's text, or
     /// `None` when the cue sits before any heading, or a `for: ^ref` override names
     /// no block. Nothing is invented for an unanchored cue (EDGE-C7/C8).
@@ -253,8 +259,28 @@ pub fn cues(text: &str) -> Vec<CueChip> {
                 }
                 None => anchor_text(text, &headings, c.header_line, false),
             };
+            // The copy payload (ruling G′): the body when it says anything, with
+            // the `for: ^ref` override rows excluded — they anchor the chip, they
+            // are not what the GM meant to carry out of the note. No body, no
+            // payload but the title, which is the original ruling G.
+            let body: Vec<&str> = c
+                .body
+                .iter()
+                .filter(|row| {
+                    let content = &text[row.start..row.end];
+                    !content.trim_start().starts_with("for:")
+                })
+                .map(|row| text[row.start..row.end].trim())
+                .filter(|line| !line.is_empty())
+                .collect();
+            let copy = if body.is_empty() {
+                c.title.clone()
+            } else {
+                Some(body.join("\n"))
+            };
             CueChip {
                 title: c.title,
+                copy,
                 anchor,
                 row_end: c.header_row_end,
             }
@@ -404,11 +430,47 @@ mod tests {
 
     #[test]
     fn a_cue_without_a_title_has_nothing_to_copy() {
-        // Ruling F: title None is the app's signal to offer no copy.
+        // Ruling F: no title and no body is the app's signal to offer no copy.
         let text = "# One\n\n> [!cue]\n";
         let chips = cues(text);
         assert_eq!(chips[0].title, None);
+        assert_eq!(chips[0].copy, None);
         assert_eq!(chips[0].anchor.as_deref(), Some("One"));
+    }
+
+    #[test]
+    fn the_copy_is_the_body_when_the_body_says_something() {
+        // Ruling G′ (2026-12-07): the GM parks the song link inside the box, and
+        // the click carries the link out — not the title.
+        let text = "# One\n\n> [!cue] The Apotheosis\n> https://music.youtube.com/watch?v=x\n";
+        let chips = cues(text);
+        assert_eq!(
+            chips[0].copy.as_deref(),
+            Some("https://music.youtube.com/watch?v=x")
+        );
+    }
+
+    #[test]
+    fn the_copy_falls_back_to_the_title_when_the_body_is_empty() {
+        // The original ruling G payload, kept for title-only cues.
+        let text = "# One\n\n> [!cue] The Apotheosis\n";
+        assert_eq!(cues(text)[0].copy.as_deref(), Some("The Apotheosis"));
+    }
+
+    #[test]
+    fn a_for_row_is_machinery_and_never_the_copy() {
+        // The override row anchors the chip; it is not content to carry out.
+        let text = "# One\n\npara ^b\n\n> [!cue] Track\n> for: ^b\n";
+        assert_eq!(cues(text)[0].copy.as_deref(), Some("Track"));
+    }
+
+    #[test]
+    fn a_body_of_several_rows_copies_joined_and_trimmed() {
+        let text = "# One\n\n> [!cue] Track\n>  https://example.one \n> https://example.two\n";
+        assert_eq!(
+            cues(text)[0].copy.as_deref(),
+            Some("https://example.one\nhttps://example.two")
+        );
     }
 
     #[test]

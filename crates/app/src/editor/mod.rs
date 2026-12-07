@@ -139,11 +139,7 @@ pub enum EditorEvent {
     /// as `ChipSaid` from that editor.
     ChipTick {
         path: std::path::PathBuf,
-        row: usize,
-        digits: (usize, usize),
-        value: i64,
-        max: i64,
-        title: Option<String>,
+        tick: crate::line::CounterTick,
     },
     /// The pointer moved over the note, landing on buffer offset `offset` of
     /// line `line`, at the window position `at`.
@@ -513,6 +509,11 @@ pub struct MarkdownEditor {
     /// mouse-move handler sets it, and the cursor it draws follows: a row that answers a
     /// click says so before the click, the way every other clickable thing in the app does.
     pub(crate) hover_door: bool,
+    /// Whether the pointer is over a session-linked chip band that answers a left
+    /// click (the cue's copy or the counter's tick). Same discipline as
+    /// `hover_door`: the hand appears exactly where the click would act, because
+    /// both read the same paint records (2026-12-07).
+    pub(crate) hover_chip: bool,
     /// Where the *entered* embed's rows were painted this frame, each carrying the
     /// byte range of the embedded note it covers. Rebuilt every paint like `hit_lines`,
     /// and kept apart from them for the same reason the rows are `embed` rows: a click
@@ -742,6 +743,7 @@ impl MarkdownEditor {
             touched: Vec::new(),
             phantom_hits: Rc::new(RefCell::new(Vec::new())),
             hover_door: false,
+            hover_chip: false,
             embed_hits: Vec::new(),
             entered_anchor: None,
             embed_gone: None,
@@ -909,10 +911,11 @@ impl MarkdownEditor {
         self.slot.restore_folds(folds);
     }
 
-    /// The cursor the editor draws: a caret over the note's text, a hand over a row
-    /// that answers a click by opening something. One decision, drawn and tested.
+    /// The cursor the editor draws: a caret over the note's text, a hand over a
+    /// row that answers a click by opening something or a chip band that answers
+    /// a click by acting. One decision, drawn and tested.
     pub(crate) fn cursor_style(&self) -> gpui::CursorStyle {
-        if self.hover_door {
+        if self.hover_door || self.hover_chip {
             gpui::CursorStyle::PointingHand
         } else {
             gpui::CursorStyle::IBeam

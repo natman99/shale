@@ -74,7 +74,7 @@ impl MarkdownEditor {
             })
         }) {
             let chip = hit.gm.as_ref().expect("found above").chip.clone();
-            self.on_gm_chip(&chip, cx);
+            self.on_gm_chip(&chip, false, cx);
             return;
         }
         // A session-linked chip on a phantom row (roadmap P7.10 M4, EDGE-C11):
@@ -103,9 +103,9 @@ impl MarkdownEditor {
             .map(|band| band.action.clone());
         if let Some(action) = carried {
             match action {
-                crate::line::GmAction::Copy { title } => {
-                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(title.clone()));
-                    cx.emit(EditorEvent::ChipSaid(format!("copied {title}")));
+                crate::line::GmAction::Copy { label, copy } => {
+                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy));
+                    cx.emit(EditorEvent::ChipSaid(format!("copied {label}")));
                 }
                 crate::line::GmAction::Tick {
                     path,
@@ -117,11 +117,14 @@ impl MarkdownEditor {
                 } => {
                     cx.emit(EditorEvent::ChipTick {
                         path,
-                        row,
-                        digits,
-                        value,
-                        max,
-                        title,
+                        tick: crate::line::CounterTick {
+                            row,
+                            digits,
+                            value,
+                            max,
+                            title,
+                            down: false,
+                        },
                     });
                 }
             }
@@ -218,7 +221,7 @@ impl MarkdownEditor {
                 // Cloned out first: the hit record belongs to `self`, and the click
                 // acts on `self`.
                 let chip = painted.chip.clone();
-                self.on_gm_chip(&chip, cx);
+                self.on_gm_chip(&chip, false, cx);
                 return;
             }
             // A table's rule line is painted on the edge of a row that is, so a
@@ -252,22 +255,35 @@ impl MarkdownEditor {
     ///
     /// The counter's tick splices the value's digits in place — one undo group,
     /// the caret unmoved, and the vim `.` register untouched, because the edit
-    /// never passes through the vim engine (EDGE-C5). It increments by one and
-    /// stops at the maximum: past full the bar would lie, and winding a counter
-    /// back is editing the text, which is always available (ruling B).
+    /// never passes through the vim engine (EDGE-C5). `down` says which way the
+    /// click walked it: left-click increments by one and stops at the maximum;
+    /// right-click decrements and stops at zero (user ask, 2026-12-07, widening
+    /// chips-plan ruling B — the right button was doing nothing anywhere in the
+    /// app, so the gesture was free). Past either end the bar would lie, and the
+    /// receipt says so rather than swallowing the click.
     ///
-    /// The cue's copy hands over the header's title bytes, trimmed and raw — the
-    /// title is plain text, not markdown to resolve (ruling G) — and a cue with
-    /// no title has no track name to copy, so the click says nothing (ruling F).
-    pub(super) fn on_gm_chip(&mut self, chip: &crate::line::GmChip, cx: &mut Context<Self>) {
+    /// The cue's copy hands over the payload the core scan chose (ruling G′):
+    /// the callout's body when it says anything — so the GM can park a song link
+    /// inside the box and click it out — and the header's title otherwise. A cue
+    /// with neither has nothing to copy, and the click says nothing (ruling F).
+    pub(super) fn on_gm_chip(
+        &mut self,
+        chip: &crate::line::GmChip,
+        down: bool,
+        cx: &mut Context<Self>,
+    ) {
         use crate::line::GmChip;
         match chip {
             GmChip::Cue(cue) => {
-                let Some(title) = cue.title.clone() else {
+                let Some(copy) = cue.copy.clone() else {
                     return;
                 };
-                cx.write_to_clipboard(gpui::ClipboardItem::new_string(title.clone()));
-                cx.emit(EditorEvent::ChipSaid(format!("copied {title}")));
+                let label = cue
+                    .title
+                    .clone()
+                    .unwrap_or_else(|| copy.lines().next().unwrap_or("").to_string());
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy));
+                cx.emit(EditorEvent::ChipSaid(format!("copied {label}")));
             }
             GmChip::Counter(counter) => {
                 let name = counter.title.clone().unwrap_or_else(|| "counter".into());
@@ -297,6 +313,31 @@ impl MarkdownEditor {
                     )));
                     return;
                 }
+                if down {
+                    // Right-click winds back (ruling B widened): no maximum is
+                    // involved going down, and it stops at zero — below zero the
+                    // number is a different grammar than the scan reads.
+                    if counter.value <= 0 {
+                        cx.emit(EditorEvent::ChipSaid(format!(
+                            "{name} is empty — edit the number to wind it up"
+                        )));
+                        return;
+                    }
+                    let moved = counter.value - 1;
+                    let edits = [(
+                        counter.value_range.0,
+                        counter.value_range.1,
+                        moved.to_string(),
+                    )];
+                    match self.apply_tracker_edits(&edits, cx) {
+                        Ok(()) => cx.emit(EditorEvent::ChipSaid(format!(
+                            "{name}: {} → {moved}",
+                            counter.value
+                        ))),
+                        Err(reason) => cx.emit(EditorEvent::ChipSaid(reason)),
+                    }
+                    return;
+                }
                 if counter.max <= 0 {
                     // EDGE-C4: no maximum to tick toward. Said, not swallowed.
                     cx.emit(EditorEvent::ChipSaid(format!(
@@ -324,6 +365,115 @@ impl MarkdownEditor {
                     Err(reason) => cx.emit(EditorEvent::ChipSaid(reason)),
                 }
             }
+        }
+    }
+
+    /// The session-linked chip band under a point, on rows that carry byte
+    /// ranges into *this* buffer: the entered block's lines first (they sit on
+    /// top), then the host's own lines. The right-click arm and the hover cursor
+    /// read the same paint records as the left-click arms, so "the hand appears
+    /// there" and "the click answers there" cannot drift apart.
+    fn gm_chip_under(&self, position: gpui::Point<Pixels>) -> Option<crate::line::GmChip> {
+        let covers = |bounds: &Bounds<Pixels>, band: &(Pixels, Pixels)| {
+            let local_x = position.x - bounds.left();
+            bounds.top() <= position.y
+                && position.y < bounds.bottom()
+                && band.0 <= local_x
+                && local_x <= band.1
+        };
+        if let Some(hit) = self.embed_hits.iter().find(|hit| {
+            hit.gm
+                .as_ref()
+                .is_some_and(|p| covers(&hit.bounds, &p.band))
+        }) {
+            return hit.gm.as_ref().map(|p| p.chip.clone());
+        }
+        self.hit_lines
+            .iter()
+            .find(|hit| {
+                hit.gm
+                    .as_ref()
+                    .is_some_and(|p| covers(&hit.bounds, &p.band))
+            })
+            .map(|hit| hit.gm.as_ref().expect("found above").chip.clone())
+    }
+
+    /// A phantom row's chip band under a point, with its cross-note action —
+    /// the same record the left-click arm reads (EDGE-C11).
+    fn gm_action_under(&self, position: gpui::Point<Pixels>) -> Option<crate::line::GmAction> {
+        self.phantom_hits
+            .borrow()
+            .iter()
+            .find(|hit| {
+                hit.gm.as_ref().is_some_and(|band| {
+                    let local_x = position.x - hit.bounds.left();
+                    hit.bounds.top() <= position.y
+                        && position.y < hit.bounds.bottom()
+                        && band.band.0 <= local_x
+                        && local_x <= band.band.1
+                })
+            })
+            .and_then(|hit| hit.gm.as_ref())
+            .map(|band| band.action.clone())
+    }
+
+    /// Does the chip under the pointer answer a left click? A counter always
+    /// does (even past either end it *says* something); a cue only when it has
+    /// a payload to copy (ruling F). This is the hover cursor's question — the
+    /// hand must not promise a click that stays silent.
+    pub(super) fn gm_answers_left(&self, position: gpui::Point<Pixels>) -> bool {
+        if let Some(chip) = self.gm_chip_under(position) {
+            return match chip {
+                crate::line::GmChip::Counter(_) => true,
+                crate::line::GmChip::Cue(cue) => cue.copy.is_some(),
+            };
+        }
+        if let Some(action) = self.gm_action_under(position) {
+            return match action {
+                crate::line::GmAction::Copy { .. } | crate::line::GmAction::Tick { .. } => true,
+            };
+        }
+        false
+    }
+
+    /// The right button's answer (2026-12-07): on a counter band it winds the
+    /// number back one; everywhere else it stays silent, as it has always been.
+    /// A cue band answers nothing to the right button — copying is a left-hand
+    /// gesture — and the click is still consumed there, so a right-click on the
+    /// bar never reads as a click on the row behind it.
+    pub(super) fn on_right_click(
+        &mut self,
+        event: &MouseDownEvent,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(chip) = self.gm_chip_under(event.position) {
+            if matches!(chip, crate::line::GmChip::Counter(_)) {
+                self.on_gm_chip(&chip, true, cx);
+            }
+            return;
+        }
+        if let Some(action) = self.gm_action_under(event.position)
+            && let crate::line::GmAction::Tick {
+                path,
+                row,
+                digits,
+                value,
+                max,
+                title,
+            } = action
+        {
+            cx.emit(EditorEvent::ChipTick {
+                path,
+                tick: crate::line::CounterTick {
+                    row,
+                    digits,
+                    value,
+                    max,
+                    title,
+                    down: true,
+                },
+            });
         }
     }
 

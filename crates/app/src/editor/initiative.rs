@@ -331,16 +331,22 @@ impl MarkdownEditor {
     /// same grammar the paint used, run against the current text: a payload is
     /// never reused across an edit (EDGE-C1). The receipt comes back for the
     /// window to say; the edit itself rides `apply_tracker_edits`, so the
-    /// dirty-dot and `:w` fan-out bookkeeping is the ordinary one.
+    /// dirty-dot and `:w` fan-out bookkeeping is the ordinary one. `down` says
+    /// which way the click walked it: left-click winds up to the maximum,
+    /// right-click back to zero (ruling B widened, 2026-12-07).
     pub(crate) fn tick_counter_at(
         &mut self,
-        row: usize,
-        digits: (usize, usize),
-        value: i64,
-        max: i64,
-        title: Option<String>,
+        tick: crate::line::CounterTick,
         cx: &mut Context<Self>,
     ) -> String {
+        let crate::line::CounterTick {
+            row,
+            digits,
+            value,
+            max,
+            title,
+            down,
+        } = tick;
         let name = title.unwrap_or_else(|| "counter".into());
         // The same freshness rule as the host's chips (EDGE-C1), stated in the
         // only terms a phantom payload can carry: the row and the columns. The
@@ -364,6 +370,26 @@ impl MarkdownEditor {
         };
         if !fresh {
             return format!("{name}: the note changed under the chip \u{2014} click again");
+        }
+        if down {
+            // Right-click winds the counter back (user ask, 2026-12-07, widening
+            // chips-plan ruling B). No maximum is involved going down, and it
+            // stops at zero: below zero the number would be a different grammar
+            // than the scan reads, so winding further is editing the text.
+            if value <= 0 {
+                return format!("{name} is empty \u{2014} edit the number to wind it up");
+            }
+            let moved = value - 1;
+            let line_start = self.buffer.borrow().line_start(row);
+            let edits = [(
+                line_start + digits.0,
+                line_start + digits.1,
+                moved.to_string(),
+            )];
+            return match self.apply_tracker_edits(&edits, cx) {
+                Ok(()) => format!("{name}: {value} \u{2192} {moved}"),
+                Err(reason) => reason,
+            };
         }
         if max <= 0 {
             return format!("{name}: no maximum to tick toward");

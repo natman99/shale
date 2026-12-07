@@ -37,12 +37,12 @@ ruling of record. A different answer to any of them is a small change.
 | # | question | ruling (assumption shipped on) |
 | --- | --- | --- |
 | A | what counts as a counter body line | a body row that **trims to exactly `n / m`** (non-negative integers, spaces around `/` optional). Prose around the numbers is prose, not a counter. |
-| B | what a tick does at the cap | click increments by one and **stops at `m`** — past full the bar would lie. No decrement gesture: winding a counter back is editing the text, which is always available. |
+| B | what a tick does at the cap | click increments by one and **stops at `m`** — past full the bar would lie. No decrement gesture: winding a counter back is editing the text, which is always available. **Superseded 2026-12-07 (user ask):** right-click winds back by one and **stops at `0`** — the right button did nothing anywhere in the app, so the gesture was free. The cap rule stands: both ends refuse in words, never silence. |
 | C | how the bar is drawn | **quads, not glyphs**, after the `n / m` row: `min(m, 12)` cells, filled = round(n/m × cells). A block glyph that the font does not hold is a tofu box; two quads cannot fail that way. |
 | D | the cue's chip text | `→ <heading>` after the header row, in the cue's accent. `→` is the glyph the app already speaks (`:roll` answers with it). Unanchored cue → **no chip**; a dead `for: ^ref` → unanchored. |
 | E | the `for:` override spelling | a body row `for: ^ref` inside the cue callout. The title stays the track name whole. |
 | F | a cue with no title | no copy affordance — there is no track name to copy. The anchor chip still shows. |
-| G | what copy hands over | the header's title bytes, trimmed, raw — the title is plain text, not markdown to resolve. |
+| G | what copy hands over | the header's title bytes, trimmed, raw — the title is plain text, not markdown to resolve. **Superseded 2026-12-07 (G′, user ask):** the callout's **body** when it has one — the GM parks a song link inside the box and clicks it out — and the title otherwise. `for: ^ref` rows are machinery and never the payload. The receipt names the cue by title (or the payload's first line when there is no title). |
 | H | the copy's receipt | the status line (`copied The Apotheosis`). The ruling's "never in the status bar" governs the cue's **hint** surface; a receipt for a click the hand made is the app's existing language (`:yank` says). |
 | I | does a chip click move the caret | **no** — the click is consumed, the caret stays. The fold marker set the precedent: the gesture is about the chip, not about where to type. |
 | J | colours and marks | `cue` wears the `tag` colour with a new gutter mark (a flag); `counter` wears `callout_warning` with a new mark (a clock). Same-colour pairs keep distinct marks, as `marks` demands. |

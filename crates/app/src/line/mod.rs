@@ -477,8 +477,10 @@ pub(crate) struct GmPainted {
 /// freshness rule as the host's chips (EDGE-C1).
 #[derive(Debug, Clone)]
 pub(crate) enum GmAction {
-    /// Copy the cue's title. No edit, no note to resolve.
-    Copy { title: String },
+    /// Copy the cue's payload (ruling G′): the body when it says anything — a
+    /// parked song link — and the title otherwise. `label` names the chip for
+    /// the receipt; `copy` is what lands on the clipboard.
+    Copy { label: String, copy: String },
     /// Tick the counter in the note that owns the row.
     Tick {
         /// The note the row was cut from.
@@ -505,6 +507,27 @@ pub(crate) struct GmBand {
     pub(crate) action: GmAction,
 }
 
+/// A counter tick as one travelling value: the fields arrive together inside
+/// `GmAction::Tick` and go together to the editor that owns the note, so they
+/// ride the event and the entry point as one payload rather than five scalars.
+/// `down` is not part of the paint — it is which button answered (left winds up
+/// to the maximum, right back to zero, 2026-12-07).
+#[derive(Debug, Clone)]
+pub(crate) struct CounterTick {
+    /// The row of the owning note the bar stood on.
+    pub(crate) row: usize,
+    /// The value's digits, as a column range within that row.
+    pub(crate) digits: (usize, usize),
+    /// The value and maximum as painted: the target buffer must still read the
+    /// same numbers at those columns, or the click refuses (EDGE-C1).
+    pub(crate) value: i64,
+    pub(crate) max: i64,
+    /// The counter's name, for the receipt.
+    pub(crate) title: Option<String>,
+    /// Which way the click walked it.
+    pub(crate) down: bool,
+}
+
 /// A phantom row's chip: what to paint and what the click does. Carried together
 /// because a chip that paints but cannot answer, or answers but was never
 /// painted, is half an affordance.
@@ -513,9 +536,9 @@ pub(crate) struct PhantomChip {
     /// The chip as the body scan found it — the picture to paint.
     pub(crate) chip: GmChip,
     /// The click's payload, addressed to the note that owns the row. `None`
-    /// means the chip paints but answers nothing — a cue with no title has a
-    /// hint and no track name to copy (ruling F), and the click is left to the
-    /// row's ordinary answer.
+    /// means the chip paints but answers nothing — a cue with neither a title
+    /// nor a body has a hint and nothing to copy (rulings F/G′), and the click
+    /// is left to the row's ordinary answer.
     pub(crate) action: Option<GmAction>,
 }
 
