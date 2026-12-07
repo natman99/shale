@@ -90,6 +90,7 @@ as you would type it.
 | `graph.global` | Graph: the whole vault | `\ (graph)` | `:graph-global` | — |
 | `gm.screen` | Open the GM screen in a side pane | — | `:gm-screen` | — |
 | `gm.session` | Open a session note | — | `:session [n]` | `[n]` |
+| `gm.random` | Draw a random note | — | `:random [filter]` | `[filter]` |
 | `dice.roll` | Roll the dice line at the caret | — | `:roll`, `:reroll` | — |
 | `fight.next` | Next turn | `]t` | — | — |
 | `fight.prev` | Previous turn | `[t` | — | — |

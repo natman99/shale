@@ -27,6 +27,7 @@ pub(crate) mod open;
 pub(crate) mod panes;
 mod popups;
 mod queries;
+pub(crate) mod random;
 mod render;
 mod review;
 mod search;

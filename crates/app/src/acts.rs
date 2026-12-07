@@ -406,6 +406,10 @@ actions!(
         // the command line, not an action).
         GmScreen,
         SessionLatest,
+        // The random draw (roadmap P7.3): the palette row and the bare `:random`.
+        // The filtered form carries its filter through the command line, not an
+        // action — exactly how `:session 12` carries its number.
+        RandomNote,
         // Inline dice (roadmap P7.2): roll the `!r` line under the cursor and write
         // the result back into it. `:roll` and `:reroll` are one command.
         Roll,

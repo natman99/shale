@@ -260,6 +260,11 @@ impl Workspace {
             // The one GM door with an argument: the session number arrives on the
             // command line; the bare form is dispatched as an action.
             ex::Ex::Session(Some(n)) => self.session_command(Some(n), cx),
+            // The random draw (roadmap P7.3). Both spellings land here when the
+            // command line ran them: the filtered form always, the bare form only
+            // if the action path somehow missed it — an empty filter is the ruled
+            // whole-vault draw either way.
+            ex::Ex::Random(filter) => self.random_command(filter, cx),
             // The initiative tracker's argument forms (roadmap P7.1). The number or the
             // condition name *is* the command, and the command line is the only door
             // that can carry one; the argument-free forms are dispatched as actions.

@@ -97,6 +97,12 @@ number, one reply.
 
 ## Open questions (answer by number; recommendation first)
 
+**ALL RESOLVED 2026-12-07 — the user took every recommendation: Q1 bare draws from
+all notes; Q2 as EDGE-R1/R2; Q3 defer exclude-recent to its own item; Q4 ship the
+spin with a motion token; Q5 `:generate <query> [name]`; Q6 `:props` writes the
+block when the note has none, then behaves as today; Q7 the insert shapes as
+written.**
+
 1. **Bare `:random`** (no query): draw from **all notes** (receipt says so), or refuse
    and demand a filter? *Recommend: draw from all notes — the verb should answer the
    lazy roll, and the receipt keeps it honest.*

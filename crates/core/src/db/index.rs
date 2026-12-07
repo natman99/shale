@@ -984,6 +984,34 @@ impl Db {
         Ok(out)
     }
 
+    /// One property key's values across the whole vault, as `(note, value)` pairs in
+    /// note order and then list order.
+    ///
+    /// The `:random` door reads every `weight:` this way — one statement, not one
+    /// query per candidate — the same shape as the alias reader below.
+    pub fn prop_values(&self, key: &str) -> Result<Vec<(PathBuf, String)>> {
+        let conn = self.read()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT note, value FROM props WHERE key = ?1 AND value <> '' \
+                 ORDER BY note, ordinal",
+            )
+            .context("reading the vault index's property values")?;
+        let rows = stmt
+            .query_map(params![key], |row| {
+                Ok((
+                    PathBuf::from(row.get::<_, String>(0)?),
+                    row.get::<_, String>(1)?,
+                ))
+            })
+            .context("reading the vault index's property values")?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row.context("reading the vault index's property values")?);
+        }
+        Ok(out)
+    }
+
     /// How many **other** notes carry each of `tags`, in the order they were asked.
     ///
     /// This is what makes a tag row worth acting on: "3 other notes write `#work`" is the

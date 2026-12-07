@@ -667,6 +667,21 @@ the party ledger is the same query read from the other end. A bare `:session` op
 highest-numbered session in the folder; with none, it says so and points at `:session 1`.
 `:session` never rewrites a session note that exists — the props are yours.
 
+## Random draws
+
+`:random` draws one note out of the vault — the vault structure is the table, and a
+tagged folder of notes replaces a hand-written d100 list. The filter is the same
+operator grammar the search uses: `:random tag:hook`, `:random type:monster prop:cr<=5`,
+`tag:` `path:` `link:` `prop:` and `modified:` AND together. A bare `:random` offers the
+whole vault. The pick opens in the pane with the keyboard like any other opening, and the
+status line says what it drew and how big the pool was.
+
+A note can tilt the draw with a `weight:` property: `weight: 3` makes it three times as
+likely, `weight: 0` keeps it out of the pool until you change it, and a `weight:` that is
+not a number still draws at 1 — the receipt names it, because a typo in a weight should
+be seen. Nothing matches means no draw and one honest sentence; the draw never quietly
+falls back to something else.
+
 ## Spelling and grammar
 
 A language server (`harper-ls --stdio` by default, named by `[spellcheck]` in

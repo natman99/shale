@@ -1016,6 +1016,18 @@ const ALL: &[Command] = &[
         in_palette: true,
         action: Some(|| Box::new(SessionLatest)),
     },
+    // The random draw (roadmap P7.3, `random-plan.md`). The label says what lands;
+    // the argument is the operator grammar, spelled out in the docs rather than
+    // crowded into the label.
+    Command {
+        id: "gm.random",
+        label: "Draw a random note",
+        keys: "",
+        ex: &["random"],
+        args: "[filter]",
+        in_palette: true,
+        action: Some(|| Box::new(RandomNote)),
+    },
     Command {
         id: "dice.roll",
         label: "Roll the dice line at the caret",

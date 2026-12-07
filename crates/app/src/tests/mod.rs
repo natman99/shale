@@ -126,6 +126,7 @@ mod picker;
 mod popup;
 mod queries;
 mod quotes;
+mod random;
 mod review;
 mod search;
 mod session;
