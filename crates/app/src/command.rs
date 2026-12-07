@@ -1029,6 +1029,15 @@ const ALL: &[Command] = &[
         action: Some(|| Box::new(RandomNote)),
     },
     Command {
+        id: "gm.generate",
+        label: "Generate a note from a saved query",
+        keys: "",
+        ex: &["generate"],
+        args: "<query> [name]",
+        in_palette: true,
+        action: Some(|| Box::new(GenerateNote)),
+    },
+    Command {
         id: "dice.roll",
         label: "Roll the dice line at the caret",
         keys: "",

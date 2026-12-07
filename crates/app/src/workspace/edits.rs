@@ -265,6 +265,7 @@ impl Workspace {
             // if the action path somehow missed it — an empty filter is the ruled
             // whole-vault draw either way.
             ex::Ex::Random(filter) => self.random_command(filter, cx),
+            ex::Ex::Generate(arg) => self.generate_command(arg, cx),
             // The initiative tracker's argument forms (roadmap P7.1). The number or the
             // condition name *is* the command, and the command line is the only door
             // that can carry one; the argument-free forms are dispatched as actions.

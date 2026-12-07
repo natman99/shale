@@ -410,6 +410,7 @@ actions!(
         // The filtered form carries its filter through the command line, not an
         // action — exactly how `:session 12` carries its number.
         RandomNote,
+        GenerateNote,
         // Inline dice (roadmap P7.2): roll the `!r` line under the cursor and write
         // the result back into it. `:roll` and `:reroll` are one command.
         Roll,

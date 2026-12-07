@@ -648,6 +648,14 @@ link to the `.shq`, so the index and the graph know the note asked for it. If th
 open in a tab with unsaved edits, the embed answers with the program in that tab, and the
 answer is re-run when the program or the index moves rather than on every keystroke.
 
+`:generate hooks [name]` writes a saved query's answer into a new note: the query is named
+by the stem of its `.shq` file, the note name defaults to the query's declared name, and
+the answer arrives as a markdown table under a `generated-from:` / `generated-on:`
+frontmatter block you can see and edit. The table is buffer work, not a written artifact —
+the dirty dot shows, one `u` takes the whole generation back, and autosave saves it like
+any other edit. A name already taken is refused, not overwritten; a query that answers
+nothing writes nothing.
+
 ## The GM screen and session notes
 
 `:gm-screen` — or **Open the GM screen in a side pane** in the palette — opens your GM

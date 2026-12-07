@@ -269,3 +269,152 @@ fn a_vault_without_an_index_refuses_the_draw(cx: &mut TestAppContext) {
         "the index is the reader: {receipt}"
     );
 }
+
+// ———— `:generate <query> [name]` (M4, Q5) ————
+
+/// A saved query over the hooked vault: the hooks and their `weight:` values, in
+/// path order. Written as a `.shq` file because that is what the door reads.
+const HOOK_QUERY: (&str, &str) = (
+    "queries/hooks.shq",
+    "+++\nname = \"hooks\"\n+++\nSELECT n.path, p.value FROM notes n \
+     LEFT JOIN props p ON p.note = n.path AND p.key = 'weight' \
+     WHERE n.path LIKE 'hooks/%' ORDER BY n.path\n",
+);
+
+fn generate_vault(cx: &mut TestAppContext) -> (tempfile::TempDir, WindowHandle<Workspace>) {
+    let mut notes: Vec<(&str, &str)> = HOOKS.to_vec();
+    notes.push(HOOK_QUERY);
+    indexed_vault(cx, &notes)
+}
+
+/// The buffer under the reader, for what the generated note actually holds.
+fn buffer(window: &WindowHandle<Workspace>, cx: &mut VisualTestContext) -> String {
+    window
+        .update(cx, |ws, _window, cx| ws.buffer_text(cx))
+        .unwrap()
+}
+
+#[gpui::test]
+fn generate_writes_the_answer_into_a_new_note(cx: &mut TestAppContext) {
+    let (dir, window) = generate_vault(cx);
+    let cx = &mut VisualTestContext::from_window(window.into(), cx);
+
+    // Not `command_line`: the generate door lands synchronously, and the clock
+    // pump would run the autosave debounce before the disk could be read.
+    cx.simulate_keystrokes("escape :");
+    cx.simulate_input("generate hooks");
+    cx.simulate_keystrokes("enter");
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+
+    let (_rows, open) = state(&window, cx);
+    assert_eq!(open, "hooks.md", "the note is named for the query");
+    let body = buffer(&window, cx);
+    assert!(
+        body.contains("generated-from: hooks"),
+        "the provenance rides in frontmatter: {body}"
+    );
+    assert!(
+        body.contains("| hooks/alpha.md |") && body.contains("| hooks/church.md |"),
+        "the answer is a markdown table: {body}"
+    );
+    let receipt = say(&window, cx);
+    assert!(
+        receipt.contains("generated hooks.md — 3 rows"),
+        "the receipt counts the rows: {receipt}"
+    );
+    // The write rode the buffer, not a file write: the note is dirty and the
+    // file on disk is still the bare heading `create_note` starts with — the
+    // dirty dot, the undo (pinned by its own test) and the autosave all have
+    // the buffer work to ride.
+    let dirty = window
+        .update(cx, |ws, _window, cx| ws.buffer_is_dirty(cx))
+        .unwrap();
+    assert!(dirty, "the generated table is unsaved buffer work");
+    let on_disk = std::fs::read_to_string(dir.path().join("hooks.md")).unwrap();
+    assert!(
+        !on_disk.contains("generated-from"),
+        "the write rides the buffer, not the disk: {on_disk}"
+    );
+}
+
+#[gpui::test]
+fn one_undo_takes_the_generated_table_back(cx: &mut TestAppContext) {
+    let (_dir, window) = generate_vault(cx);
+    let cx = &mut VisualTestContext::from_window(window.into(), cx);
+
+    command_line("generate hooks", cx);
+    cx.simulate_keystrokes("escape u");
+    let body = buffer(&window, cx);
+    assert!(
+        !body.contains("generated-from") && !body.contains("| hooks/alpha.md |"),
+        "one undo step is one generation: {body}"
+    );
+}
+
+#[gpui::test]
+fn generate_names_the_note_when_one_is_typed(cx: &mut TestAppContext) {
+    let (_dir, window) = generate_vault(cx);
+    let cx = &mut VisualTestContext::from_window(window.into(), cx);
+
+    command_line("generate hooks draws", cx);
+    let (_rows, open) = state(&window, cx);
+    assert_eq!(open, "draws.md", "the typed name wins");
+}
+
+#[gpui::test]
+fn generate_refuses_a_name_already_taken(cx: &mut TestAppContext) {
+    let (_dir, window) = generate_vault(cx);
+    let cx = &mut VisualTestContext::from_window(window.into(), cx);
+
+    command_line("generate hooks hooks/alpha", cx);
+    let (_rows, open) = state(&window, cx);
+    assert_ne!(open, "hooks/alpha.md", "the existing note is not touched");
+    let receipt = say(&window, cx);
+    assert!(
+        receipt.contains("already exists"),
+        "the collision is refused out loud: {receipt}"
+    );
+}
+
+#[gpui::test]
+fn generate_writes_nothing_when_the_query_answers_nothing(cx: &mut TestAppContext) {
+    let mut notes: Vec<(&str, &str)> = HOOKS.to_vec();
+    notes.push((
+        "queries/none.shq",
+        "+++\nname = \"none\"\n+++\nSELECT 1 WHERE 0\n",
+    ));
+    let (dir, window) = indexed_vault(cx, &notes);
+    let cx = &mut VisualTestContext::from_window(window.into(), cx);
+
+    command_line("generate none", cx);
+    let receipt = say(&window, cx);
+    assert!(
+        receipt.contains("answered nothing"),
+        "an empty answer says so: {receipt}"
+    );
+    assert!(
+        !dir.path().join("none.md").exists(),
+        "no empty note is left behind"
+    );
+}
+
+#[gpui::test]
+fn generate_refuses_an_unknown_query_and_a_bare_verb(cx: &mut TestAppContext) {
+    let (_dir, window) = generate_vault(cx);
+    let cx = &mut VisualTestContext::from_window(window.into(), cx);
+
+    command_line("generate nosuch", cx);
+    let receipt = say(&window, cx);
+    assert!(
+        receipt.contains("no saved query named nosuch"),
+        "the unknown name is named: {receipt}"
+    );
+
+    command_line("generate", cx);
+    let receipt = say(&window, cx);
+    assert!(
+        receipt.contains("generate needs a saved query"),
+        "the bare verb says what it needs: {receipt}"
+    );
+}

@@ -60,22 +60,25 @@ number, one reply.
 
 ## Milestones (dependency order)
 
-- **M1 — core: weighted draw.** `crates/core/src/random.rs`: candidates as
+- **M1 — core: weighted draw.** ✅ Shipped. `crates/core/src/random.rs`: candidates as
   `(path, weight)`, one draw by cumulative weight over `dice::roll::Rng`; the weight
   parse rules (EDGE-R1/R2) live here. Pure core tests + falsification battery.
-- **M2 — the `:random <operators>` door.** Parse with `core::query`, read candidates
+- **M2 — the `:random <operators>` door.** ✅ Shipped `5a6e907`. Parse with
+  `core::query`, read candidates
   through `notes_matching`, read `weight:` from the `props` table, draw, open the note
   in the pane with the keyboard, receipt names the pick and the pool
   (`hook: goblin-lair.md — 12 candidates, 2 weightless`). Seed test hook in
   `testhooks.rs`.
-- **M3 — the slot-machine spin.** The picker-style landing cycles candidate names
-  ~0.5 s before settling (brainstorm: "at a table it's *fun*"). Needs a motion token
-  in `design-language.md` §7 — see Q4.
-- **M4 — query → note.** `:generate <query> [name]`: `query_note::ask` on the named
-  `.shq`, rows written into a **new** note as a markdown table, provenance frontmatter
-  (`generated: <query> · <date>`), the note opens and the write is an ordinary buffer
-  edit — dirty dot, undo, autosave all ride. `Empty` refuses to create (EDGE-R3's
-  sibling). Name defaults to the query's name.
+- **M3 — the slot-machine spin.** ✅ Shipped `aa2eb52`. The picker-style landing
+  cycles candidate names ~0.5 s before settling (brainstorm: "at a table it's
+  *fun*"). Motion token `MOTION_DRAW_STEP` in `design-language.md` §7 (Q4 ruled
+  yes); the spin task lives on the Workspace so a new draw cancels the old spin.
+- **M4 — query → note.** ✅ Shipped (this commit). `:generate <query> [name]`:
+  `query_note::ask` on the named `.shq`, rows written into a **new** note as a
+  markdown table, provenance frontmatter (`generated-from:` / `generated-on:` —
+  two keys, not one string, so the props index can read them), the note opens
+  and the write is an ordinary buffer edit — dirty dot, undo, autosave all ride.
+  `Empty` refuses to create (EDGE-R3's sibling). Name defaults to the query's name.
 - **M5 — the insert verbs (the 2026-11-13 ruling, `todo.md:15`).** `:callout [type]`
   inserts a callout block at the caret; `:table [cols]` inserts a table skeleton;
   `:props` writes an empty frontmatter block at the note head when the note has none

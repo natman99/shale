@@ -1016,6 +1016,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::gm_screen))
             .on_action(cx.listener(Self::session_latest))
             .on_action(cx.listener(Self::random_note))
+            .on_action(cx.listener(Self::generate_note))
             .on_action(cx.listener(Self::roll_line))
             // The initiative tracker (roadmap P7.1). Handled on the window rather than
             // on the editor because the same four commands are reached from the note's
