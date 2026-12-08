@@ -179,7 +179,12 @@ What is open and unblocked is unchanged from the audit read: **P7.8 combat log a
 table**, **P7.3 random generators**, the **`:callout` / `:table` / `:props` verbs**
 (their 2026-11-13 ruling text lives only as the one-line entry at `todo.md:15` — thin,
 but the shape is stated: insert at the cursor, frontmatter at the note head), and
-**P3.2's move/exchange/rotate + `:pin`**. The **split round is still owed and still
+**P3.2's move/exchange/rotate + `:pin`**. *(Later the same day, 2026-12-07: **P7.3
+closed** end to end — `random-plan.md` M1–M6: `:random [filter]` with weighted draws and
+the spin, `:generate <query> [name]`, the insert verbs, and the combat-log convention;
+**P7.8 closed** riding M6, with the one piece it assumed but the tree lacked —
+`roll_rows` now reads `!r` rolls inside table cells. What is open and unblocked:
+**P3.2's move/exchange/rotate + `:pin`** and the still-unnumbered **split round**.)* The **split round is still owed and still
 unnumbered** — re-measured 2026-12-07: `db/index.rs` 3615, `editor/mod.rs` 2952 (grown
 past the 2869 the audit read carried by the chips rounds), `graph/mod.rs` 1838,
 `transclude.rs` 1484, `vault.rs` 1419; `editor/render.rs` now reads 1198 and
