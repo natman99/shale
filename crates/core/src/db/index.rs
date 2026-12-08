@@ -427,30 +427,52 @@ struct RollRow {
 /// file is the truth and the table is its cache, so a deleted result takes its row with
 /// it on the next pass and a deleted `shale.db` costs only the exact second, never the
 /// event (roadmap P7.2).
+///
+/// A table row's cells are candidates too (P7.8, ruled 2026-12-07): the combat log is
+/// a markdown table, and a cell holding `!r 2d6+2 → 9 [3, 4] + 2` is the same fact as
+/// the same roll on its own line. Only rows that start with `|` are split — prose with
+/// a pipe in it stays prose — and a line that is itself a roll request is read as one
+/// roll, never again as cells.
 fn roll_rows(text: &str) -> Vec<RollRow> {
     let mut rows = Vec::new();
     for line in text.lines() {
-        let Some(body) = crate::dice::roll_request(line) else {
-            continue;
-        };
-        let (head, Some(annotation)) = crate::dice::split_annotation(body) else {
-            continue;
-        };
-        // The grammar has to agree the line is a roll; the annotation has to be a
-        // result. A line that fails either is prose with an arrow in it.
-        if crate::dice::parse_roll(head).is_err() {
+        if let Some(body) = crate::dice::roll_request(line) {
+            if let Some(row) = roll_row(body) {
+                rows.push(row);
+            }
             continue;
         }
-        let Some(read) = crate::dice::read_annotation(annotation) else {
+        if !line.trim_start().starts_with('|') {
             continue;
-        };
-        rows.push(RollRow {
-            expr: head.to_string(),
-            total: read.total,
-            dice: read.dice,
-        });
+        }
+        for cell in line.split('|') {
+            let Some(body) = crate::dice::roll_request(cell) else {
+                continue;
+            };
+            if let Some(row) = roll_row(body) {
+                rows.push(row);
+            }
+        }
     }
     rows
+}
+
+/// One roll request's text (everything after `!r`) as a row, if it carries a
+/// readable result. The grammar has to agree it is a roll and the annotation has
+/// to be a result; anything else is prose with an arrow in it.
+fn roll_row(body: &str) -> Option<RollRow> {
+    let (head, Some(annotation)) = crate::dice::split_annotation(body) else {
+        return None;
+    };
+    if crate::dice::parse_roll(head).is_err() {
+        return None;
+    }
+    let read = crate::dice::read_annotation(annotation)?;
+    Some(RollRow {
+        expr: head.to_string(),
+        total: read.total,
+        dice: read.dice,
+    })
 }
 
 /// The note's block ids as index rows, from the block map.

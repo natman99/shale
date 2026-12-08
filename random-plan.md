@@ -84,9 +84,14 @@ number, one reply.
   `:table [cols]` inserts a table skeleton; `:props` writes an empty frontmatter
   block at the note head when the note has none (Q6). All three are ordinary
   undoable buffer edits (`workspace/insert.rs`); Q7 shapes ratified as written.
-- **M6 — P7.8 rides: the combat log convention.** Docs section + demo-vault example:
-  the session note's fight log as a `| Who | What | Amount | Session |` table and two
-  saved `.shq` examples over it. No code beyond what M5's `:table` already is.
+- **M6 — P7.8 rides: the combat log convention.** ✅ Shipped (this commit).
+  Docs section + demo-vault example: the session note's fight log as a
+  `| Who | What | Amount | Round |` table and two saved `.shq` examples over it.
+  **The "no code beyond M5's `:table`" premise was wrong** (verified while
+  building): `roll_rows` only indexed lines starting with `!r`, so table cells
+  were invisible to any query. Ruled 2026-12-07: extend the scan — cells of
+  `|`-rows are roll candidates too (three mutations RED: scan dropped, row-guard
+  dropped, line-path double-count).
 
 ## Not here
 

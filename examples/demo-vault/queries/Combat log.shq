@@ -1,0 +1,7 @@
++++
+name = "Combat log"
++++
+-- Every recorded roll, newest first: the campaign's fight history in one list.
+-- The rows come from the `rolls` table, which caches the annotated `!r` cells
+-- of the session notes' combat-log tables (see notes/Session 1.md).
+SELECT note AS Session, expr AS Roll, total AS Total FROM rolls ORDER BY ts DESC

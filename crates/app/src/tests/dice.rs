@@ -582,3 +582,36 @@ fn a_roll_line_inside_a_code_fence_wears_nothing(cx: &mut TestAppContext) {
         "the snippet shows its source: {painted:?}"
     );
 }
+
+/// A combat log table is a log a query can read (P7.8, ruled 2026-12-07): an
+/// annotated roll inside a `|` cell is the same fact as the same roll on its own
+/// line, and the `rolls` table holds it the same way.
+#[gpui::test]
+fn a_roll_inside_a_table_cell_is_indexed(cx: &mut TestAppContext) {
+    let (dir, _window) = indexed_vault(
+        cx,
+        &[(
+            "sessions/Session 1.md",
+            "## Combat log\n\n\
+             | Who | What | Amount | Session |\n\
+             | --- | --- | --- | --- |\n\
+             | goblin | bite | !r 2d6+2 \u{2192} 9 [3, 4, +2] | 1 |\n\
+             | morgoth | club | !r 1d8+5 \u{2192} 11 [6, +5] | 1 |\n\n\
+             prose with a | pipe | in it stays prose: | !r 1d8 \u{2192} 3 [3] |\n",
+        )],
+    );
+    let conn = shale_core::db::Db::reader(dir.path())
+        .unwrap()
+        .expect("the startup pass indexed the note");
+    // Exactly the two table rolls. The separator row answers nothing, and the
+    // prose line — which merely contains a pipe — is not a table row.
+    let (rows, total): (i64, i64) = conn
+        .query_row(
+            "SELECT COUNT(*), SUM(total) FROM rolls WHERE note = 'sessions/Session 1.md'",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(rows, 2, "the table's two rolls, and nothing from the prose");
+    assert_eq!(total, 20, "9 + 11 — the rollup answers over the table");
+}

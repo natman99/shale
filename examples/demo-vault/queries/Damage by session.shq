@@ -1,0 +1,7 @@
++++
+name = "Damage by session"
++++
+-- How much damage each session note recorded, most first. A session that
+-- answers nothing has logged nothing — the table says so rather than lying
+-- with a zero row.
+SELECT note, SUM(total) AS total FROM rolls GROUP BY note ORDER BY total DESC

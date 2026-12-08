@@ -157,6 +157,11 @@ ex verbs as the same-round small win. *(P7.10 closed the same day it was picked,
 combat log as a table** and **P7.3 random generators** from the audit read above, the
 `:callout` / `:table` / `:props`-writes-frontmatter verbs, P3.2's move/exchange/rotate,
 and the still-unnumbered split round.)*
+*(2026-12-07: **P7.3 closed** — `random-plan.md` M1–M6 shipped, `:random` with the spin,
+`:generate`, the insert verbs, and the combat-log convention; **P7.8 closed** with it,
+carrying the one piece it assumed but the tree lacked — `roll_rows` now reads `!r` rolls
+inside table cells. What is open and unblocked: P3.2's move/exchange/rotate and the
+still-unnumbered split round.)*
 
 **What is being built next (refreshed 2026-12-07).** The paragraphs above are kept as the
 reads they were. Since the P7.10 close: three follow-up rounds shipped. **Chips
@@ -2619,11 +2624,19 @@ token-pushing, no range/LOS math.
   It is a prompt over that machinery, not a surface — no session-capture mode, nothing
   pings the agent from the app, and **no recap sub-item is scheduled**; the broadsheet
   (P6.5) reads the GM's own session note instead.
-- **P7.8 Combat log as a table** (brainstorm ✅, ruled 2026-11-08) — the session note's
+- **P7.8 Combat log as a table** (brainstorm ✅, ruled 2026-11-08; **shipped
+  2026-12-07** with P7.3's M6) — the session note's
   fight log is a markdown table (`Who | What | Amount | Session`), not prose: the table
   model is already built, so the feature is the convention plus the saved queries. Prose
   damage logs are refused because a parsed rollup answers *wrong forever*; a table can
   simply answer nothing until it is filled.
+  **The one piece the ruling assumed but the tree lacked** (found while building M6):
+  the indexer only saw `!r` rolls at the *start of a line*, so a table cell's roll was
+  invisible and no `.shq` could answer over a filled log. `roll_rows` now also reads
+  the cells of rows that start with `|` (`db/index.rs`, ruled 2026-12-07): the cell
+  annotation is the truth and the `rolls` row its cache, same as a line. The demo
+  vault gained `notes/Session 1.md` (a filled log) and the queries **Combat log** and
+  **Damage by session**; `docs/notes.md` states the convention.
   **No mode** (one-special-table rule, brainstorm): shared table editing only — no keymap
   context, no active row, no renderer that knows what the rows mean. The initiative
   tracker is the toolkit's only table with a mode.

@@ -690,6 +690,24 @@ not a number still draws at 1 — the receipt names it, because a typo in a weig
 be seen. Nothing matches means no draw and one honest sentence; the draw never quietly
 falls back to something else.
 
+## The combat log
+
+A session note's fight log is a table, not prose (ruled 2026-11-08): one row per event,
+columns `Who | What | Amount | Round`. The point is the Amount cell: it holds an `!r`
+roll with its result written back — `!r 1d8+3 → 9 [6, +3]` — the same annotated roll
+`:roll` writes on its own line, sitting in a cell. The indexer reads rolls inside table
+cells exactly like rolls on lines, so the log is queryable: a saved query can answer
+"every roll, newest first" or "damage per session, most first" over the whole campaign
+without parsing a sentence. Prose damage logs are refused as a convention because a
+rollup parsed out of prose answers *wrong forever*; a table simply answers nothing until
+you fill it.
+
+`:table 4` inserts the skeleton at the caret. The demo vault plays this out:
+`notes/Session 1.md` holds a filled log, and the queries **Combat log** and **Damage by
+session** answer over it. There is no combat-log mode — no keymap context, no active
+row, no renderer that knows what the columns mean. It is a table with a convention, and
+the queries are the feature.
+
 ## Inserting blocks
 
 Three verbs put markdown skeleton at the caret, each as one ordinary undoable edit:
