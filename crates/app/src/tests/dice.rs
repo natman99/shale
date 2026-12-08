@@ -615,3 +615,78 @@ fn a_roll_inside_a_table_cell_is_indexed(cx: &mut TestAppContext) {
     assert_eq!(rows, 2, "the table's two rolls, and nothing from the prose");
     assert_eq!(total, 20, "9 + 11 — the rollup answers over the table");
 }
+
+/// `:roll` reaches into a table cell (P7.8, ruled 2026-12-07): the caret inside
+/// a combat-log row's `!r` cell rolls it and writes the result back in place,
+/// pipes and padding intact.
+#[gpui::test]
+fn roll_works_inside_a_table_cell(cx: &mut TestAppContext) {
+    let (_dir, window) = vault_with(
+        cx,
+        &[(
+            "fight.md",
+            "| Who | What | Amount | Round |\n\
+             | --- | --- | --- | --- |\n\
+             | Thane | longsword | !r 1d8+3 | 1 |\n",
+        )],
+    );
+    let mut cx = VisualTestContext::from_window(window.into(), cx);
+    open_note(&window, "fight.md", &mut cx);
+    // Walk to the Amount cell of the data row: down two, then find the `!`.
+    cx.simulate_keystrokes("escape");
+    cx.simulate_keystrokes("j j");
+    cx.simulate_keystrokes("0 l l l l l l l l l l l l l l l l l l l l l"); // into the Amount cell
+
+    command_line("roll", &mut cx);
+    cx.simulate_keystrokes("escape");
+
+    let text = buffer_text(&window, &mut cx);
+    let row = text.lines().nth(2).unwrap();
+    assert!(
+        row.starts_with("| Thane | longsword | !r 1d8+3 \u{2192} ") && row.ends_with(" | 1 |"),
+        "the annotation landed in the cell, the pipes stayed put: {row}"
+    );
+    let said = say(&window, &mut cx);
+    assert!(said.starts_with("1d8+3 \u{2192} "), "{said}");
+
+    // One `u` takes the roll back to the cell as written.
+    cx.simulate_keystrokes("escape u");
+    assert_eq!(
+        buffer_text(&window, &mut cx).lines().nth(2).unwrap(),
+        "| Thane | longsword | !r 1d8+3 | 1 |",
+        "one undo step is one roll"
+    );
+}
+
+/// A caret in a table cell that holds no roll is refused with the sentence that
+/// names both doors.
+#[gpui::test]
+fn roll_off_a_roll_cell_in_a_table_says_so(cx: &mut TestAppContext) {
+    let (_dir, window) = vault_with(
+        cx,
+        &[(
+            "fight.md",
+            "| Who | What | Amount | Round |\n\
+             | --- | --- | --- | --- |\n\
+             | Thane | longsword | !r 1d8+3 | 1 |\n",
+        )],
+    );
+    let mut cx = VisualTestContext::from_window(window.into(), cx);
+    open_note(&window, "fight.md", &mut cx);
+    cx.simulate_keystrokes("escape");
+    cx.simulate_keystrokes("j j");
+    cx.simulate_keystrokes("0 f w"); // the What cell, which holds no roll
+
+    command_line("roll", &mut cx);
+    cx.simulate_keystrokes("escape");
+
+    assert_eq!(
+        say(&window, &mut cx),
+        "not rolled: the cursor is not on a `!r` line or in a `!r` table cell"
+    );
+    assert_eq!(
+        buffer_text(&window, &mut cx).lines().nth(2).unwrap(),
+        "| Thane | longsword | !r 1d8+3 | 1 |",
+        "the refusal changed nothing"
+    );
+}

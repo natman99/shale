@@ -1057,7 +1057,7 @@ const ALL: &[Command] = &[
     },
     Command {
         id: "dice.roll",
-        label: "Roll the dice line at the caret",
+        label: "Roll the dice line or cell at the caret",
         keys: "",
         ex: &["roll", "reroll"],
         args: "",

@@ -692,8 +692,11 @@ impl MarkdownEditor {
         cx.emit(EditorEvent::AttachmentCaptured { path: rel });
     }
 
-    /// Roll the `!r` line under the cursor and write the result back into that line
-    /// (roadmap P7.2; user ruling: dice results may mutate the source file). The edit
+    /// Roll the `!r` line under the cursor — or the `!r` cell of the table row
+    /// under it (P7.8, ruled 2026-12-07: the combat log's Amount cell is the same
+    /// fact as a roll on its own line, and `:roll` owes it the same write-back) —
+    /// and write the result back (roadmap P7.2; user ruling: dice results may
+    /// mutate the source file). The edit
     /// is an ordinary buffer edit — dirty, autosaved, and undone by `u` like any other.
     /// Nothing here re-rolls a line that already carries a result silently: the roll
     /// happens when the reader asks, once, and the annotation is what every later
@@ -713,25 +716,64 @@ impl MarkdownEditor {
             let end = buffer.line_end(row);
             (start, end, buffer.text()[start..end].to_string())
         };
-        let Some(body) = shale_core::dice::roll_request(&line) else {
+        // The unit to roll: the whole line when it is a roll request, or the cell
+        // under the caret when the line is a table row. Only rows that start with
+        // `|` are split — prose with a pipe in it stays prose — the same statement
+        // the indexer's `roll_rows` makes, so the two doors agree on what a cell is.
+        let cursor = self.buffer.borrow().cursor();
+        let whole_line = shale_core::dice::roll_request(&line).is_some();
+        let (unit_start, unit_end, unit_text, body) = if whole_line {
+            (
+                start,
+                end,
+                line.clone(),
+                shale_core::dice::roll_request(&line)
+                    .unwrap_or_default()
+                    .to_string(),
+            )
+        } else if line.trim_start().starts_with('|') {
+            match table_roll_cell(&line, cursor - start) {
+                Some((cell_start, cell_end, body)) => (
+                    start + cell_start,
+                    start + cell_end,
+                    line[cell_start..cell_end].to_string(),
+                    body,
+                ),
+                None => {
+                    return Err(
+                        "the cursor is not on a `!r` line or in a `!r` table cell".to_string()
+                    );
+                }
+            }
+        } else {
             return Err("the cursor is not on a `!r` line".to_string());
         };
-        let (head, _) = shale_core::dice::split_annotation(body);
+        let (head, _) = shale_core::dice::split_annotation(&body);
         let r = match shale_core::dice::parse_roll(head) {
             Ok(r) => r,
             Err(error) => return Err(error.said()),
         };
         let mut rng = shale_core::dice::Rng::from_clock();
         let outcome = shale_core::dice::roll(&r, &mut rng);
-        let new_line = shale_core::dice::set_annotation(&line, &r, &outcome);
+        let new_unit = if whole_line {
+            shale_core::dice::set_annotation(&unit_text, &r, &outcome)
+        } else {
+            // The cell keeps its padding: the pipes stay where the table put them.
+            let lead = &unit_text[..unit_text.len() - unit_text.trim_start().len()];
+            let trail = &unit_text[unit_text.trim_end().len()..];
+            format!(
+                "{lead}{}{trail}",
+                shale_core::dice::set_annotation(unit_text.trim(), &r, &outcome)
+            )
+        };
         let before = self.buffer.borrow().change_id();
         {
             // One undo group: the roll is a delete and an insert, and `u` owes the
             // reader one step back to the line as written, not half a roll.
             let mut buffer = self.buffer.borrow_mut();
             buffer.begin_undo_group();
-            buffer.delete_range(&self.slot, start, end);
-            buffer.insert_at(&self.slot, start, &new_line);
+            buffer.delete_range(&self.slot, unit_start, unit_end);
+            buffer.insert_at(&self.slot, unit_start, &new_unit);
             buffer.end_undo_group();
         }
         // Same rule as a refused paste: a read-only buffer did not change, and the
@@ -816,5 +858,29 @@ fn classify_clipboard(item: &ClipboardItem) -> Pasteboard<'_> {
         Pasteboard::Text
     } else {
         Pasteboard::Nothing
+    }
+}
+
+/// The `|`-delimited cell under `caret` (a byte offset inside a table row), when
+/// that cell is a roll request: (cell start, cell end, the text after `!r`), the
+/// bounds byte offsets inside `line` and exclusive of the pipes. A caret sitting
+/// on a pipe belongs to the cell on its left. Pipes inside a cell's text are not
+/// tracked — a combat-log cell is plain text, and a cell split by a stray pipe
+/// simply fails the roll parse, which is the honest answer rather than a smarter
+/// guess.
+fn table_roll_cell(line: &str, caret: usize) -> Option<(usize, usize, String)> {
+    let mut cell_start = 0;
+    loop {
+        let cell_end = line[cell_start..]
+            .find('|')
+            .map_or(line.len(), |i| cell_start + i);
+        if caret <= cell_end {
+            let body = shale_core::dice::roll_request(&line[cell_start..cell_end])?;
+            return Some((cell_start, cell_end, body.to_string()));
+        }
+        if cell_end >= line.len() {
+            return None;
+        }
+        cell_start = cell_end + 1;
     }
 }

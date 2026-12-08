@@ -695,8 +695,10 @@ falls back to something else.
 A session note's fight log is a table, not prose (ruled 2026-11-08): one row per event,
 columns `Who | What | Amount | Round`. The point is the Amount cell: it holds an `!r`
 roll with its result written back — `!r 1d8+3 → 9 [6, +3]` — the same annotated roll
-`:roll` writes on its own line, sitting in a cell. The indexer reads rolls inside table
-cells exactly like rolls on lines, so the log is queryable: a saved query can answer
+`:roll` writes on its own line, sitting in a cell. `:roll` works inside the cell too:
+put the caret on it and the result writes back in place, pipes and padding intact. The
+indexer reads rolls inside table cells exactly like rolls on lines, so the log is
+queryable: a saved query can answer
 "every roll, newest first" or "damage per session, most first" over the whole campaign
 without parsing a sentence. Prose damage logs are refused as a convention because a
 rollup parsed out of prose answers *wrong forever*; a table simply answers nothing until
